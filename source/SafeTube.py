@@ -10,7 +10,7 @@ import math, time, re, html, io, hashlib, queue, tempfile
 from html.parser import HTMLParser
 from functools import lru_cache
 from collections import OrderedDict
-VERSION="0.5.1"
+VERSION="0.5.2"
 UPDATE_ROOT="https://raw.githubusercontent.com/indramontesmx/SafeTube-Updates/main/"
 BASE=Path(__file__).resolve().parent
 DATA=Path(os.getenv('LOCALAPPDATA',str(Path.home())))/'SafeTube'; DATA.mkdir(exist_ok=True)
@@ -626,6 +626,7 @@ class App:
   self.icon_btn(self.header,'Settings',self.settings).pack(side='right',padx=3); self.icon_btn(self.header,'Music/Sound',lambda:self.music.open()).pack(side='right',padx=3); self.icon_btn(self.header,'Add New Video',self.import_dialog).pack(side='right',padx=3)
   self.footer=TextureFrame(root,bg=BG); self.footer.pack(side='bottom',fill='x',padx=15,pady=(2,8))
   self.icon_btn(self.footer,'Close SafeTube',self.close).pack(side='right')
+  self.version_label=tk.Label(self.footer,text='v'+VERSION,bg=BG,fg='#ffffff',font=('Segoe UI',10),anchor='w'); self.version_label.place(x=0,rely=0.5,anchor='w'); self.version_label.lift()
   self.home_footer_widgets=[]; self.home_seen=set(); self.home_rotation_active=False
   self.spotlight=None; self.spotlight_job=None; self.spotlight_hide_job=None; self.spotlight_anim_job=None; self.spotlight_seen=set(); self.spotlight_last=None
   self.nav=TextureFrame(root,bg=PANEL,highlightbackground=EDGE,highlightthickness=1); self.nav_buttons={}; self.nav.pack(side='left',fill='y',padx=(10,0),pady=5)
@@ -2894,7 +2895,7 @@ class App:
   self.update_busy=True; self.update_progress=None; self.update_offer=None; self.update_message('Checking for updates…')
   def work():
    try:
-    req=urllib.request.Request(UPDATE_ROOT+'latest.json',headers={'User-Agent':'SafeTube/'+VERSION,'Cache-Control':'no-cache'})
+    req=urllib.request.Request(UPDATE_ROOT+'latest.json?ts='+str(time.time_ns()),headers={'User-Agent':'SafeTube/'+VERSION,'Cache-Control':'no-cache'})
     with urllib.request.urlopen(req,timeout=15) as r: m=json.loads(r.read(65536))
     version=m['version']; assert re.fullmatch(r'\d+\.\d+\.\d+',version); assert re.fullmatch(r'[a-f0-9]{64}',m['sha256'])
     self.update_queue.put(('checked',(m,automatic)))
