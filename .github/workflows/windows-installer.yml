@@ -1,0 +1,55 @@
+name: Windows installer preview
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/windows-installer.yml'
+      - 'installer/**'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          architecture: x64
+      - name: Install build dependencies
+        run: python -m pip install pillow pyinstaller
+      - name: Prepare preview source
+        shell: pwsh
+        run: |
+          python installer/build_icon.py
+          python -m py_compile source/SafeTube.py source/music.py
+          $p = 'source/SafeTube.py'
+          $s = Get-Content $p -Raw -Encoding UTF8
+          $s = $s.Replace('VERSION="0.5.4"', 'VERSION="0.6.0"')
+          $s = $s.Replace('root=tk.Tk(); root.withdraw()', 'root=tk.Tk(); root.withdraw(); root.iconbitmap(str(BASE/"SafeTube.ico"))')
+          [IO.File]::WriteAllText((Join-Path $PWD $p), $s, [Text.UTF8Encoding]::new($false))
+          Copy-Item installer/SafeTube.ico source/SafeTube.ico
+          python -m py_compile source/SafeTube.py
+      - name: Build standalone app
+        shell: pwsh
+        run: |
+          $argsList = @('--noconfirm','--clean','--onedir','--windowed','--name','SafeTube','--icon','installer/SafeTube.ico')
+          foreach ($item in Get-ChildItem source) {
+            if ($item.Name -notin @('SafeTube.py','music.py','__pycache__') -and $item.Extension -ne '.py') {
+              $argsList += @('--add-data', ($item.FullName + ';' + $(if ($item.PSIsContainer) {$item.Name} else {'.'})))
+            }
+          }
+          python -m PyInstaller @argsList source/SafeTube.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build installer
+        shell: pwsh
+        run: |
+          choco install innosetup --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer/SafeTube.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SafeTube-Windows-x64-preview
+          path: installer/output/*.exe
+          if-no-files-found: error
