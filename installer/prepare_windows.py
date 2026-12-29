@@ -1,0 +1,28 @@
+from pathlib import Path
+import sys
+p=Path('source/SafeTube.py')
+s=p.read_text(encoding='utf-8')
+def replace(a,b):
+ global s
+ if a not in s: raise RuntimeError('Missing patch target: '+a)
+ s=s.replace(a,b,1)
+replace('VERSION="0.5.4"', 'VERSION="'+sys.argv[1]+'"')
+replace('root=tk.Tk(); root.withdraw()', 'root=tk.Tk(); root.withdraw(); root.iconbitmap(str(BASE/"SafeTube.ico"))')
+replace("    try:\n     req=urllib.request.Request('https://api.github.com/repos/indramontesmx/SafeTube-Updates/contents/latest.json?ref=main'", "    if getattr(sys,'frozen',False):\n     req=urllib.request.Request('https://github.com/indramontesmx/SafeTube-Updates/releases/latest/download/windows-update.json',headers={'User-Agent':'SafeTube/'+VERSION,'Cache-Control':'no-cache'})\n     with urllib.request.urlopen(req,timeout=15) as r: m=json.loads(r.read(65536))\n     if not re.fullmatch(r'\\d+\\.\\d+\\.\\d+',m['version']) or not re.fullmatch(r'[a-f0-9]{64}',m['sha256']):raise ValueError('Invalid update manifest')\n     self.update_queue.put(('checked',(m,automatic))); return\n    try:\n     req=urllib.request.Request('https://api.github.com/repos/indramontesmx/SafeTube-Updates/contents/latest.json?ref=main'")
+replace("  if getattr(sys,'frozen',False):self.update_message('Automatic updates require the Python launcher installation.'); return\n","")
+replace("    with urllib.request.urlopen(UPDATE_ROOT+'versions/'", """    if getattr(sys,'frozen',False):
+     url='https://github.com/indramontesmx/SafeTube-Updates/releases/download/windows-v'+m['version']+'/SafeTube-Setup-'+m['version']+'-x64.exe'
+     with urllib.request.urlopen(url,timeout=60) as r: data=r.read(200000001)
+     if len(data)>200000000 or hashlib.sha256(data).hexdigest()!=m['sha256']:raise ValueError('Installer checksum mismatch')
+     self.update_queue.put(('downloaded',(m,data))); return
+    with urllib.request.urlopen(UPDATE_ROOT+'versions/'""")
+replace("  m,data=value; target=BASE/'SafeTube.py';", """  if getattr(sys,'frozen',False):
+   m,data=value
+   try:
+    self.save()
+    folder=Path(tempfile.mkdtemp(prefix='SafeTube-update-')); installer=folder/'SafeTube-Setup.exe'; installer.write_bytes(data)
+    subprocess.Popen([str(installer),'/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CLOSEAPPLICATIONS','/DIR='+str(Path(sys.executable).parent),'/UPDATE'],cwd=str(folder))
+   except Exception as e:self.update_message('Installation failed: '+str(e)); return
+   self.close(); return
+  m,data=value; target=BASE/'SafeTube.py';""")
+p.write_text(s,encoding='utf-8')
