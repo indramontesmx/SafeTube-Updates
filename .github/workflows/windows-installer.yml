@@ -1,4 +1,4 @@
-name: Windows installer preview
+name: Windows installer release candidate
 on:
   workflow_dispatch:
   push:
@@ -6,7 +6,7 @@ on:
       - '.github/workflows/windows-installer.yml'
       - 'installer/**'
 permissions:
-  contents: read
+  contents: write
 jobs:
   build:
     runs-on: windows-2022
@@ -23,11 +23,8 @@ jobs:
         run: |
           python installer/build_icon.py
           python -m py_compile source/SafeTube.py source/music.py
-          $p = 'source/SafeTube.py'
-          $s = Get-Content $p -Raw -Encoding UTF8
-          $s = $s.Replace('VERSION="0.5.4"', 'VERSION="0.6.0"')
-          $s = $s.Replace('root=tk.Tk(); root.withdraw()', 'root=tk.Tk(); root.withdraw(); root.iconbitmap(str(BASE/"SafeTube.ico"))')
-          [IO.File]::WriteAllText((Join-Path $PWD $p), $s, [Text.UTF8Encoding]::new($false))
+          python installer/prepare_windows.py 0.6.1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Copy-Item installer/SafeTube.ico source/SafeTube.ico
           python -m py_compile source/SafeTube.py
       - name: Build standalone app
@@ -46,10 +43,20 @@ jobs:
         run: |
           choco install innosetup --yes --no-progress
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer/SafeTube.iss
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DBuildVersion=0.6.1 installer/SafeTube.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         with:
-          name: SafeTube-Windows-x64-preview
+          name: SafeTube-Windows-x64-0.6.1
           path: installer/output/*.exe
           if-no-files-found: error
+      - name: Publish Windows release candidate
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $file = 'installer/output/SafeTube-Setup-0.6.1-x64.exe'
+          $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
+          @{version='0.6.1';sha256=$hash;notes='Windows automatic updater release candidate'} | ConvertTo-Json | Set-Content installer/output/windows-update.json -Encoding utf8NoBOM
+          gh release create windows-v0.6.1 $file installer/output/windows-update.json --title "SafeTube 0.6.1 Windows release candidate" --notes "First Windows installer with automatic update support. Manual installation required once." --latest
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
