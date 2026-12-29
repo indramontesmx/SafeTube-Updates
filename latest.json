@@ -1,5 +1,5 @@
 {
-  "version": "0.5.3",
-  "sha256": "d0c851c2e0a686437440ae948aa2f778a584ec197f18106995a382de5cd0b205",
-  "notes": "Moved the Library video count into the bottom footer, aligned with the version and close application icon."
+  "version": "0.5.4",
+  "sha256": "789fe2febecaa3856d5b58479ed5ee1229f412b387bf8610fb2d48f344c9d0c9",
+  "notes": "Bottom-centre update notification with Yes and No, startup and five-minute background checks, GitHub API with raw fallback."
 }
