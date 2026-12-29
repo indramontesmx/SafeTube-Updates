@@ -23,7 +23,7 @@ jobs:
         run: |
           python installer/build_icon.py
           python -m py_compile source/SafeTube.py source/music.py
-          python installer/prepare_windows.py 0.6.5
+          python installer/prepare_windows.py 0.6.6
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Copy-Item installer/SafeTube.ico source/SafeTube.ico
           python -m py_compile source/SafeTube.py
@@ -43,11 +43,11 @@ jobs:
         run: |
           choco install innosetup --yes --no-progress
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DBuildVersion=0.6.5 installer/SafeTube.iss
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DBuildVersion=0.6.6 installer/SafeTube.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         with:
-          name: SafeTube-Windows-x64-0.6.5
+          name: SafeTube-Windows-x64-0.6.6
           path: installer/output/*.exe
           if-no-files-found: error
       - name: Publish Windows release candidate
@@ -55,8 +55,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $file = 'installer/output/SafeTube-Setup-0.6.5-x64.exe'
+          $file = 'installer/output/SafeTube-Setup-0.6.6-x64.exe'
           $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
-          @{version='0.6.5';sha256=$hash;notes='Responsive sidebar and home layout'} | ConvertTo-Json | Set-Content installer/output/windows-update.json -Encoding utf8NoBOM
-          gh release create windows-v0.6.5 $file installer/output/windows-update.json --title "SafeTube 0.6.5 Windows release candidate" --notes "Scrollable sidebar, responsive leaderboard and screen-aware initial window size." --latest
+          @{version='0.6.6';sha256=$hash;notes='Compact display layout'} | ConvertTo-Json | Set-Content installer/output/windows-update.json -Encoding utf8NoBOM
+          gh release create windows-v0.6.6 $file installer/output/windows-update.json --title "SafeTube 0.6.6 Windows release candidate" --notes "Compact 720p fonts and sidebar, responsive wall columns and gallery sizing." --latest
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
