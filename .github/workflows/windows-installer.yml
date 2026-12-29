@@ -60,3 +60,5 @@ jobs:
           @{version='0.6.6';sha256=$hash;notes='Compact display layout'} | ConvertTo-Json | Set-Content installer/output/windows-update.json -Encoding utf8NoBOM
           gh release create windows-v0.6.6 $file installer/output/windows-update.json --title "SafeTube 0.6.6 Windows release candidate" --notes "Compact 720p fonts and sidebar, responsive wall columns and gallery sizing." --latest
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+# Retry after compact initialization fix
