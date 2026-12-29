@@ -602,7 +602,10 @@ def discovery_stats(item):
  return ' · '.join(parts)
 class App:
  def __init__(self,root):
-  self.root=root; root.withdraw(); root.title('SafeTube '+VERSION); root.geometry(f'{min(1100,root.winfo_screenwidth()-40)}x{min(780,root.winfo_screenheight()-100)}'); root.configure(bg=BG)
+  self.root=root; root.withdraw();
+  self.compact_display=root.winfo_screenheight()<=800
+  if self.compact_display: root.tk.call('tk','scaling',1.0)
+   root.title('SafeTube '+VERSION); root.geometry(f'{min(1100,root.winfo_screenwidth()-40)}x{min(780,root.winfo_screenheight()-100)}'); root.configure(bg=BG)
   self.d={'schema_version':1,'videos':[],'settings':{'cols':3,'rows':2,'seconds':60,'fade':2,'quote_seconds':300,'quote_fade':2,'browser':'','welcome':True,'startup_intro':True,'end':'stop','display_mode':'Windowed','startup_fullscreen':False},'quotes':[],'playlists':[],'cycle':[],'page':0}
   if FILE.exists():
    try:
@@ -640,7 +643,7 @@ class App:
   self.nav_list.bind('<Configure>',lambda e:self.nav_canvas.configure(scrollregion=self.nav_canvas.bbox('all')),add='+')
   self.nav_canvas.bind('<Configure>',lambda e:self.nav_canvas.itemconfigure(self.nav_window,width=e.width),add='+')
   for name in ['Home','Discover','Library','Blacklist','Favourites','Creators','Top rated','Unrated','Watch later','Recently added','Recently opened','Playlists','Quotes','Personal notes','Skins','Updates']:
-   button=self.btn(self.nav_list,name,lambda n=name:self.show(n)); button.configure(font=self.sidebar_font(),anchor='w',compound='left',width=208,padx=12,pady=7); button.pack(fill='x',padx=6,pady=2); self.nav_buttons[name]=button
+   button=self.btn(self.nav_list,name,lambda n=name:self.show(n)); button.configure(font=self.sidebar_font(),anchor='w',compound='left',width=208,padx=12,pady=3 if self.compact_display else 7); button.pack(fill='x',padx=6,pady=2); self.nav_buttons[name]=button
   self.nav_edit=False; self.nav_drag=None
   self.nav_toggle=self.icon_btn(self.nav,'Reorder tabs',self.toggle_nav_edit,'Reorder sidebar tabs'); self.nav_toggle.pack(side='bottom',anchor='w',padx=6,pady=5)
   self.nav_scroll.pack(side='right',fill='y'); self.nav_canvas.pack(side='left',fill='both',expand=True)
@@ -918,7 +921,7 @@ class App:
  def sidebar_font(self):
   family=self.d['settings'].get('sidebar_font','Segoe UI')
   if family not in tkfont.families(self.root): family='Segoe UI'
-  return (family,12,'bold')
+  return (family,11 if self.compact_display else 12,'bold')
  def apply_sidebar_font(self):
   font=self.sidebar_font()
   for button in self.nav_buttons.values():button.configure(font=font)
@@ -1913,7 +1916,8 @@ class App:
    c.delete('all'); photos.clear(); W=c.winfo_width(); H=c.winfo_height()
    if W<20 or H<20:return
    if not vs: c.create_text(W/2,H/2,text='No videos in this collection',fill=MUTED,font=('Segoe UI',16)); return
-   w=max(100,min(int(W*.57),int(max(100,H-225)*1.35),1000)); h=int(w*9/16)+165; y=max(4,(H-h-45)//2)
+   reserve=max(165,fonts[False].metrics('linespace')*2+cf.metrics('linespace')+90)
+   w=max(80,min(int(W*.57),int(max(45,H-reserve-55)*16/9),1000)); h=int(w*9/16)+reserve; y=max(4,(H-h-45)//2)
    def draw(i,side):
     if not 0<=i<len(vs):return
     v=vs[i]; cw=w if not side else int(w*.57); ch=h if not side else int(h*.72); x=(W-cw)//2 if not side else int(W/2+side*w*.57-cw/2); yy=y+(h-ch)//2
@@ -2122,16 +2126,17 @@ class App:
    pending=None
    if token!=self.token:return
    cw=max(1,c.winfo_width()); ch=max(1,c.winfo_height())
-   if home: cols=max(2,min(8,int(st.get('home_columns',4)))); cols=min(cols,max(1,cw//120))
+   cols=max(2,min(8,int(st.get('home_columns',4)))) if home else (4 if self.view.startswith('Creator: ') else max(1,int(st['cols'])))
+   cols=min(cols,max(1,cw//(200 if self.compact_display else 160)))
    total=(len(vs)+cols-1)//cols; cell=max(1,cw//cols); width=max(40,cell-22); overhead=title_font.metrics("linespace")*2+note_font.metrics("linespace")*3+94; ih=int(width*9/16); rh=ih+overhead
    thumb_width=width
-   if home and cols==4:
+   if home and cols==4 and not self.compact_display and ch>=440:
     # Fit two complete rows; preserve full card width and 16:9 thumbnails.
     compact_overhead=title_font.metrics('linespace')*2+note_font.metrics('linespace')+78
     rh=max((ch//2),compact_overhead+48)
     thumb_width=max(40,min(width,int((rh-compact_overhead)*16/9)))
     ih=int(thumb_width*9/16)
-   elif home and ch>=overhead+30:
+   elif home and not self.compact_display and ch>=overhead+30:
     visible=max(1,ch//rh); rh=ch//visible
     width=max(40,min(width,int((rh-overhead)*16/9))); thumb_width=width; ih=int(width*9/16)
    g=(cell,width,rh,cols,thumb_width)
@@ -2182,7 +2187,7 @@ class App:
      if r:
       photo=stars(card,r,size); c.create_image(x,sy,image=photo,anchor='nw',tags=tags); c.create_text(x+photo.width()+4,sy,text='S+' if r>5 else f'{r:g}',anchor='nw',fill=RED if r>5 else GOLD,font=('Segoe UI',11),tags=tags)
      else:c.create_text(x,sy,text='Unrated',anchor='nw',fill=MUTED,font=('Segoe UI',11),tags=tags)
-     card['note_lines']=max(0,min(3,(y+rh-16-(sy+24))//note_font.metrics('linespace'))) if home and cols==4 else 3
+     card['note_lines']=max(0,min(3,(y+rh-16-(sy+24))//note_font.metrics('linespace'))) if home and cols==4 and not self.compact_display and ch>=440 else 3
      if card['entries'] and card['note_lines']:
       card['note']=c.create_text(x,sy+24,width=width,anchor='nw',font=note_font,tags=tags); paint_note(card)
      c.tag_bind(tag,'<Enter>',lambda e,b=back:c.itemconfigure(b,outline=LINK))
