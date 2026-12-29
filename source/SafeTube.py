@@ -10,7 +10,7 @@ import math, time, re, html, io, hashlib, queue, tempfile
 from html.parser import HTMLParser
 from functools import lru_cache
 from collections import OrderedDict
-VERSION="0.5.0"
+VERSION="0.5.1"
 UPDATE_ROOT="https://raw.githubusercontent.com/indramontesmx/SafeTube-Updates/main/"
 BASE=Path(__file__).resolve().parent
 DATA=Path(os.getenv('LOCALAPPDATA',str(Path.home())))/'SafeTube'; DATA.mkdir(exist_ok=True)
@@ -205,7 +205,7 @@ def nav_icon(name,color):
   line((2,11),(12,3),(22,11)); line((5,10),(5,21),(10,21),(10,15),(14,15),(14,21),(19,21),(19,10))
  elif name=='Discover':
   ellipse(3,3,21,21); line((15,8),(13,14),(8,16),(10,10),(15,8))
- elif name=='All videos':
+ elif name=='Library':
   rect(2,4,22,20); line((10,8),(16,12),(10,16),(10,8))
  elif name=='Blacklist':
   ellipse(3,3,21,21); line((6,6),(18,18))
@@ -629,7 +629,7 @@ class App:
   self.home_footer_widgets=[]; self.home_seen=set(); self.home_rotation_active=False
   self.spotlight=None; self.spotlight_job=None; self.spotlight_hide_job=None; self.spotlight_anim_job=None; self.spotlight_seen=set(); self.spotlight_last=None
   self.nav=TextureFrame(root,bg=PANEL,highlightbackground=EDGE,highlightthickness=1); self.nav_buttons={}; self.nav.pack(side='left',fill='y',padx=(10,0),pady=5)
-  for name in ['Home','Discover','All videos','Blacklist','Favourites','Creators','Top rated','Unrated','Watch later','Recently added','Recently opened','Playlists','Quotes','Personal notes','Skins','Updates']:
+  for name in ['Home','Discover','Library','Blacklist','Favourites','Creators','Top rated','Unrated','Watch later','Recently added','Recently opened','Playlists','Quotes','Personal notes','Skins','Updates']:
    button=self.btn(self.nav,name,lambda n=name:self.show(n)); button.configure(font=self.sidebar_font(),anchor='w',compound='left',width=208,padx=12,pady=7); button.pack(fill='x',padx=6,pady=2); self.nav_buttons[name]=button
   self.nav_edit=False; self.nav_drag=None
   self.nav_toggle=self.icon_btn(self.nav,'Reorder tabs',self.toggle_nav_edit,'Reorder sidebar tabs'); self.nav_toggle.pack(side='bottom',anchor='w',padx=6,pady=5)
@@ -914,6 +914,7 @@ class App:
  def restore_nav_order(self):
   saved=self.d['settings'].get('sidebar_order',[])
   if not isinstance(saved,list):saved=[]
+  saved=['Library' if n=='All videos' else n for n in saved]
   self.nav_order=list(dict.fromkeys(n for n in saved if isinstance(n,str) and n in self.nav_buttons))
   self.nav_order.extend(n for n in self.nav_buttons if n not in self.nav_order)
   self.pack_nav_order()
@@ -1335,7 +1336,7 @@ class App:
    self.discovery_search(self.discovery_sessions[self.search_mode]['query'],restore=True); return
   self.clear(); self.view=name; self.home_rotation_active=False
   for n,b in self.nav_buttons.items(): b.configure(bg=SELECT if n==name else PANEL)
-  if name in ('All videos','Blacklist'):
+  if name in ('Library','Blacklist'):
    sort_key='blacklist_sort' if name=='Blacklist' else 'all_videos_sort'
    heading=TextureFrame(self.main,bg=BG); heading.pack(fill='x')
    self.label(heading,name,22).pack(side='left')
@@ -1370,7 +1371,7 @@ class App:
    else:
     self.home_rotation_active=True; records=self.d.setdefault('home_exposures',{}); t=time.time()
     vs=[v for v in vs if not 0<rating(v)<=2.5 and records.get(v['id'],{}).get('until',0)<=t]
-    if not vs and self.d['videos']:self.label(self.main,'No eligible videos in Discover rotation. Browse All videos or Blacklist.',11,fg=MUTED).pack(pady=8)
+    if not vs and self.d['videos']:self.label(self.main,'No eligible videos in Discover rotation. Browse Library or Blacklist.',11,fg=MUTED).pack(pady=8)
    nav=tk.Frame(self.footer,bg=BG); self.home_footer_widgets.append(nav)
    self.footer.update_idletasks(); self.nav.update_idletasks()
    offset=max(0,self.nav.winfo_rootx()+self.nav.winfo_width()+15-self.footer.winfo_rootx())
@@ -1390,11 +1391,13 @@ class App:
   elif name=='Recently added': vs=sorted(vs,key=lambda v:v['created'],reverse=True)
   elif name=='Recently opened': vs=sorted([v for v in vs if v.get('opened')],key=lambda v:v['opened'],reverse=True)
   elif name=='Personal notes': vs=[v for v in vs if v.get('entries')]
-  elif name in ('All videos','Blacklist'): vs=sort_library(vs,st.get(sort_key,SORT_OPTIONS[0]))
+  elif name in ('Library','Blacklist'): vs=sort_library(vs,st.get(sort_key,SORT_OPTIONS[0]))
   elif name.startswith('Playlist: '): vs=[lookup[i] for i in next((p['videos'] for p in self.d['playlists'] if p['name']==name[10:]),[]) if i in lookup]
   if True:  # Keep the motto visible even with an empty quote library.
    self.quote_label=self.label(self.main,'',11,fg=MUTED,wraplength=800); self.quote_label.configure(height=3); self.quote_label.pack(pady=5)
    self.paint_quote()
+  if name=='Library':
+   self.label(self.main,f'{len(vs):,} video'+('' if len(vs)==1 else 's')+' in your library',10,fg=MUTED).pack(side='bottom',anchor='w',pady=(5,0))
   self.virtual_grid(vs,st)
  def home_page(self):
   today=datetime.datetime.now().astimezone(); month=today.strftime('%B'); key=(today.year,today.month)
@@ -2002,8 +2005,8 @@ class App:
     c.after_cancel(pending[0]); pending[0]=None
   c.configure(yscrollcommand=scrolled); c.bind('<Configure>',schedule); c.bind('<Destroy>',cleanup); schedule()
  def virtual_grid(self,vs,st,toolbar=None):
-  allow_list=self.view.startswith('Creator: ') or self.view in ('Discover','All videos','Blacklist','Favourites')
-  view_key={'Discover':'home_view','All videos':'all_videos_view','Blacklist':'blacklist_view','Favourites':'favourites_view'}.get(self.view,'library_view')
+  allow_list=self.view.startswith('Creator: ') or self.view in ('Discover','Library','Blacklist','Favourites')
+  view_key={'Discover':'home_view','Library':'all_videos_view','Blacklist':'blacklist_view','Favourites':'favourites_view'}.get(self.view,'library_view')
   if self.view.startswith('Creator: '):view_key='creator_library_view'
   mode=st.get(view_key,'Wall')
   if mode not in ('Wall','Gallery','List') or (mode=='List' and not allow_list):mode='Wall'
@@ -2696,7 +2699,7 @@ class App:
     art=Image.composite(Image.new('RGB',mask.size,FG),Image.new('RGB',mask.size,BG),mask)
     body.art=ImageTk.PhotoImage(art); tk.Label(body,image=body.art,bg=BG,bd=0).pack(pady=(0,12))
     self.label(body,'Blacklist warning',18).pack(anchor='w',pady=(0,12))
-    self.label(body,'A rating of 2.5 stars or below will blacklist this video if its overall rating is 2.5 or below.\n\nBlacklisted videos are removed from All videos and normal Home suggestions, and are only listed in the Blacklist tab. They may appear in an optional Redemption reminder. Your video and journal entries are preserved.\n\nContinue saving this rating?',11,wraplength=440,justify='left').pack(anchor='w')
+    self.label(body,'A rating of 2.5 stars or below will blacklist this video if its overall rating is 2.5 or below.\n\nBlacklisted videos are removed from Library and normal Home suggestions, and are only listed in the Blacklist tab. They may appear in an optional Redemption reminder. Your video and journal entries are preserved.\n\nContinue saving this rating?',11,wraplength=440,justify='left').pack(anchor='w')
     hide=tk.BooleanVar(master=warning,value=False); accepted=tk.BooleanVar(master=w,value=False)
     tk.Checkbutton(body,text="Don't show this message again (resettable in Settings)",variable=hide,bg=BG,fg=FG,selectcolor=PANEL,activebackground=BG,activeforeground=FG).pack(anchor='w',pady=12)
     buttons=tk.Frame(body,bg=BG); buttons.pack(fill='x')
@@ -2767,7 +2770,7 @@ class App:
   self.label(panel,'Playlist name',11).pack(anchor='w'); name=tk.StringVar(value=playlist['name'] if playlist else '')
   entry=tk.Entry(panel,textvariable=name,bg=PANEL,fg=FG,insertbackground=FG,relief='flat',font=('Segoe UI',13)); entry.pack(fill='x',ipady=9,pady=(4,10))
   self.label(panel,'Choose an icon',11).pack(anchor='w'); selected=tk.StringVar(value=playlist.get('icon','Playlists') if playlist else 'Playlists')
-  icons=('Playlists','Home','Discover','All videos','Favourites','Creators','Top rated','Watch later','Recently added','Quotes','Personal notes','Skins','Music/Sound','SafeTube Search','Book','Film','Game','Globe','Sun','Moon','Cloud','Mountain','Leaf','Flower','Coffee','Camera','Headphones','Pencil','Lightbulb','Gift','Flag','Diamond','Bolt','Anchor','Compass','Rocket','Planet','Eye','Key','Lock','Food')
+  icons=('Playlists','Home','Discover','Library','Favourites','Creators','Top rated','Watch later','Recently added','Quotes','Personal notes','Skins','Music/Sound','SafeTube Search','Book','Film','Game','Globe','Sun','Moon','Cloud','Mountain','Leaf','Flower','Coffee','Camera','Headphones','Pencil','Lightbulb','Gift','Flag','Diamond','Bolt','Anchor','Compass','Rocket','Planet','Eye','Key','Lock','Food')
   grid=tk.Frame(panel,bg=BG); grid.pack(anchor='w',pady=5); buttons={}
   def choose(icon):
    selected.set(icon)
@@ -2779,7 +2782,7 @@ class App:
   if initial and initial['id'] not in order:order.append(initial['id'])
   body=tk.Frame(panel,bg=BG); body.pack(fill='both',expand=True,pady=8)
   left=tk.Frame(body,bg=BG); right=tk.Frame(body,bg=BG); left.pack(side='left',fill='both',expand=True,padx=(0,8)); right.pack(side='left',fill='both',expand=True,padx=(8,0))
-  self.label(left,'All videos',13).pack(anchor='w'); self.label(right,'Playlist order · Drag to reorder',13).pack(anchor='w')
+  self.label(left,'Library',13).pack(anchor='w'); self.label(right,'Playlist order · Drag to reorder',13).pack(anchor='w')
   query=tk.StringVar(); search=tk.Entry(left,textvariable=query,bg=PANEL,fg=FG,insertbackground=FG,relief='flat'); search.pack(fill='x',ipady=5,pady=4)
   def listing(parent):
    frame=tk.Frame(parent,bg=BG); frame.pack(fill='both',expand=True); box=tk.Listbox(frame,bg=PANEL,fg=FG,selectbackground=SELECT,selectforeground=FG,relief='flat',highlightthickness=0,font=('Segoe UI',11),exportselection=False,width=30); bar=DarkScrollbar(frame,command=box.yview); bar.pack(side='right',fill='y'); box.configure(yscrollcommand=bar.set); box.pack(fill='both',expand=True); return box
@@ -2950,7 +2953,7 @@ class App:
   families=sorted(set(tkfont.families(self.root))|{'Segoe UI'},key=str.casefold)
   sidebar_family=tk.StringVar(value=self.sidebar_font()[0])
   ttk.Combobox(panel,textvariable=sidebar_family,values=families,state='readonly',width=40).pack(anchor='w')
-  preview=self.label(panel,'Home   Discover   All videos   Favourites',12)
+  preview=self.label(panel,'Home   Discover   Library   Favourites',12)
   preview.pack(anchor='w',pady=5)
   def preview_font(*args):preview.configure(font=(sidebar_family.get(),12,'bold'))
   sidebar_family.trace_add('write',preview_font); preview_font()
