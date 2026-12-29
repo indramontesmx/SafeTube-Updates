@@ -1,0 +1,101 @@
+import tkinter as tk
+import time, math, io, wave, struct, os, hashlib
+from pathlib import Path
+from PIL import Image, ImageTk, ImageDraw, ImageFilter, ImageChops, ImageFont
+
+class Intro:
+ def __init__(self, root, logo_path, done, skin=None, texture=None):
+  self.christmas=skin=='Christmas Classic'; self.bliss=skin=='Bliss'; self.bg='#10291f' if self.christmas else '#f7f4e9' if self.bliss else '#08090e'
+  self.root=root; self.done=done; self.closed=False; self.job=None
+  self.w=tk.Toplevel(root); self.w.configure(bg=self.bg); self.w.attributes('-fullscreen',True); self.w.attributes('-topmost',False)
+  self.c=tk.Canvas(self.w,bg=self.bg,highlightthickness=0); self.c.pack(fill='both',expand=True)
+  self.w.update_idletasks(); self.width=self.w.winfo_screenwidth(); self.height=self.w.winfo_screenheight()
+  self.width=max(1,self.width); self.height=max(1,self.height)
+  self.texture=texture(self.width,self.height) if texture else None
+  if self.texture is not None:
+   self.background_photo=ImageTk.PhotoImage(self.texture,master=self.w)
+   self.c.create_image(0,0,anchor='nw',image=self.background_photo)
+   self.motto_font_size=max(15,min(32,self.width//48))
+   try: font=ImageFont.truetype('segoeui.ttf',self.motto_font_size)
+   except OSError: font=ImageFont.truetype('DejaVuSans.ttf',self.motto_font_size)
+   message='Your library. Your attention. Your choice.'
+   box=font.getbbox(message); mw,mh=box[2]-box[0]+4,box[3]-box[1]+4
+   self.motto_mask=Image.new('L',(mw,mh)); ImageDraw.Draw(self.motto_mask).text((2-box[0],2-box[1]),message,font=font,fill=255)
+   self.motto_item=self.c.create_image(self.width/2,self.height/2,state='hidden')
+  self.frame_dir=logo_path.parent/'intro_frames'; self.photo=None; self.last_logo=-1; self.last_text=None
+  if self.texture is not None:
+   # Derive the logo silhouette from the fully illuminated frame, excluding its soft glow.
+   with Image.open(self.frame_dir/'48.png') as final:
+    r,g,b=final.convert('RGB').split()
+    peak=ImageChops.lighter(ImageChops.lighter(r,g),b)
+    self.logo_mask=peak.point(lambda v:max(0,min(255,round((v-85)*255/40))))
+  self.mark=self.c.create_image(self.width/2,self.height/2,state='hidden')
+  self.text=self.c.create_text(self.width/2,self.height/2,text='Your library. Your attention. Your choice.',font=('Segoe UI',max(15,min(32,self.width//48))),fill=self.bg,width=int(self.width*.9),justify='center')
+  self.skip=self.c.create_text(self.width/2,self.height*.96,text='Click or press Enter / Space to skip',font=('Segoe UI',10),fill='#586b55' if self.bliss else '#777b88')
+  for key in ('<Button-1>','<Return>','<space>','<Escape>'): self.w.bind(key,self.finish)
+  self.w.protocol('WM_DELETE_WINDOW',self.finish); self.w.focus_set(); self.start=time.monotonic()
+  self.job=self.w.after(0,self.safe_tick)
+ def safe_tick(self):
+  try: self.tick()
+  except Exception:
+   import traceback
+   traceback.print_exc()
+   self.finish()
+ def tick(self):
+  if self.closed:return
+  t=time.monotonic()-self.start
+  if t>=8: self.finish(); return
+  if self.christmas:
+   i=min(119,int(t*15))
+   if i!=self.last_logo:
+    with Image.open(self.frame_dir/'christmas'/f'{i:03}.jpg') as im:
+     scale=min(self.width/im.width,self.height/im.height)
+     self.photo=ImageTk.PhotoImage(im.resize((max(1,round(im.width*scale)),max(1,round(im.height*scale))),Image.Resampling.BILINEAR),master=self.w)
+    self.c.itemconfigure(self.mark,image=self.photo,state='normal'); self.c.itemconfigure(self.text,state='hidden'); self.c.tag_raise(self.mark); self.c.tag_raise(self.skip); self.last_logo=i
+   self.job=self.w.after(33,self.safe_tick); return
+  clamp=lambda x:max(0,min(1,x))
+  smooth=lambda x:clamp(x)**2*(3-2*clamp(x))
+  motto=smooth((t-.35)/1.1)*smooth((4.5-t)/.85)
+  logo=smooth((t-4.5)/1.2)*smooth((8-t)/.55)
+  li=round(clamp(logo)*48)
+  if self.bliss: li=min(104,int((t-4.5)*30)) if t>=4.5 else -1
+  if li!=self.last_logo:
+   if (li>=0 if self.bliss else bool(li)):
+    path=self.frame_dir/'bliss'/f'{li:03}.png' if self.bliss else self.frame_dir/f'{li:02}.png'
+    if self.texture is not None:
+     with Image.open(path) as frame:
+      frame=frame.convert('RGB'); fw,fh=frame.size
+      x,y=round(self.width/2-fw/2),round(self.height/2-fh/2)
+      background=self.texture.crop((x,y,x+fw,y+fh))
+      base=Image.new('RGB',frame.size,(8,9,14))
+      # Remove the baked solid background while retaining the animated light.
+      delta=ImageChops.subtract(frame,base)
+      lit=ImageChops.add(background,delta)
+      # Keep the texture behind the glow, never on the solid logo at full reveal.
+      mask=self.logo_mask.point(lambda a:round(a*li/48))
+      self.photo=ImageTk.PhotoImage(Image.composite(frame,lit,mask),master=self.w)
+    else: self.photo=tk.PhotoImage(master=self.w,file=str(path))
+    self.c.itemconfigure(self.mark,image=self.photo,state='normal')
+   else: self.c.itemconfigure(self.mark,state='hidden')
+   self.last_logo=li
+  text_state=('#%02x%02x%02x'%tuple(round(a+(b-a)*motto) for a,b in zip((247,244,233) if self.bliss else (8,9,14),(52,75,58) if self.bliss else (238,238,244))), 'normal' if t<4.5 else 'hidden')
+  if self.texture is not None:
+   level=round(motto*255)
+   self.c.itemconfigure(self.text,state='hidden')
+   if level!=self.last_text:
+    if level:
+     im=Image.new('RGBA',self.motto_mask.size,(216,196,154,0)); im.putalpha(self.motto_mask.point(lambda a:a*level//255))
+     self.motto_photo=ImageTk.PhotoImage(im,master=self.w); self.c.itemconfigure(self.motto_item,image=self.motto_photo,state='normal')
+    else: self.c.itemconfigure(self.motto_item,state='hidden')
+    self.last_text=level
+  elif text_state!=self.last_text:
+   self.c.itemconfigure(self.text,fill=text_state[0],state=text_state[1]); self.last_text=text_state
+  # Absolute deadlines prevent rendering time accumulating into frame drift.
+  elapsed=time.monotonic()-self.start
+  next_frame=(math.floor(elapsed*60)+1)/60
+  self.job=self.w.after(max(1,round((next_frame-elapsed)*1000)),self.safe_tick)
+ def finish(self,event=None):
+  if self.closed:return 'break'
+  self.closed=True
+  if self.job is not None:self.w.after_cancel(self.job)
+  self.w.destroy(); self.root.after_idle(self.done); return 'break'
