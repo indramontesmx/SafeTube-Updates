@@ -1,5 +1,5 @@
 {
-  "version": "0.5.2",
-  "sha256": "8d692560db9043efab5744b10130b89091b2e9d9753f5cf307f55c98aa129c48",
-  "notes": "Fresh update requests and permanent white footer version. Includes Library rename and video count from 0.5.1."
+  "version": "0.5.3",
+  "sha256": "d0c851c2e0a686437440ae948aa2f778a584ec197f18106995a382de5cd0b205",
+  "notes": "Moved the Library video count into the bottom footer, aligned with the version and close application icon."
 }
