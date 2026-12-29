@@ -190,6 +190,8 @@ def nav_icon(name,color):
    for j,r in enumerate((8,10.5,10.5,8)):
     a=(i+(j-1.5)*.20)*math.pi/4; pts.append((12+r*math.cos(a),12+r*math.sin(a)))
   line(*(pts+[pts[0]])); ellipse(8,8,16,16)
+ elif name=='Toggle fullscreen':
+  line((3,9),(3,3),(9,3)); line((15,3),(21,3),(21,9)); line((21,15),(21,21),(15,21)); line((9,21),(3,21),(3,15))
  elif name=='Close SafeTube':
   line((13,3),(21,3),(21,22),(13,22)); line((2,22),(22,22))
   ellipse(6,2,10,6); line((8,8),(11,12),(16,11)); line((8,8),(5,13),(2,13)); line((8,8),(8,15),(4,21)); line((8,15),(13,20))
@@ -626,6 +628,7 @@ class App:
   self.icon_btn(self.header,'Settings',self.settings).pack(side='right',padx=3); self.icon_btn(self.header,'Music/Sound',lambda:self.music.open()).pack(side='right',padx=3); self.icon_btn(self.header,'Add New Video',self.import_dialog).pack(side='right',padx=3)
   self.footer=TextureFrame(root,bg=BG); self.footer.pack(side='bottom',fill='x',padx=15,pady=(2,8))
   self.icon_btn(self.footer,'Close SafeTube',self.close).pack(side='right')
+  self.icon_btn(self.footer,'Toggle fullscreen',self.toggle_fullscreen,tooltip='Toggle fullscreen / windowed (F11)').pack(side='right',padx=(0,28))
   self.version_label=tk.Label(self.footer,text='v'+VERSION,bg=BG,fg='#ffffff',font=('Segoe UI',10),anchor='w'); self.version_label.place(x=0,rely=0.5,anchor='w'); self.version_label.lift()
   self.home_footer_widgets=[]; self.home_seen=set(); self.home_rotation_active=False
   self.spotlight=None; self.spotlight_job=None; self.spotlight_hide_job=None; self.spotlight_anim_job=None; self.spotlight_seen=set(); self.spotlight_last=None
@@ -813,7 +816,7 @@ class App:
   self.display_mode=mode
   self.d['settings']['display_mode']=mode; self.save()
  def toggle_fullscreen(self,event=None):
-  if self.display_mode=='Fullscreen': self.apply_display(getattr(self,'previous_mode','Windowed'))
+  if self.display_mode in ('Fullscreen','Borderless window'): self.apply_display(getattr(self,'previous_mode','Windowed'))
   else: self.previous_mode=self.display_mode; self.apply_display('Fullscreen')
   return 'break'
  def exit_fullscreen(self,event=None):
