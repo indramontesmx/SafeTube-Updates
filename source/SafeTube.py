@@ -605,7 +605,7 @@ class App:
   self.root=root; root.withdraw();
   self.compact_display=root.winfo_screenheight()<=800
   if self.compact_display: root.tk.call('tk','scaling',1.0)
-   root.title('SafeTube '+VERSION); root.geometry(f'{min(1100,root.winfo_screenwidth()-40)}x{min(780,root.winfo_screenheight()-100)}'); root.configure(bg=BG)
+  root.title('SafeTube '+VERSION); root.geometry(f'{min(1100,root.winfo_screenwidth()-40)}x{min(780,root.winfo_screenheight()-100)}'); root.configure(bg=BG)
   self.d={'schema_version':1,'videos':[],'settings':{'cols':3,'rows':2,'seconds':60,'fade':2,'quote_seconds':300,'quote_fade':2,'browser':'','welcome':True,'startup_intro':True,'end':'stop','display_mode':'Windowed','startup_fullscreen':False},'quotes':[],'playlists':[],'cycle':[],'page':0}
   if FILE.exists():
    try:
