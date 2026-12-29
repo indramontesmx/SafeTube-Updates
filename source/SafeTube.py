@@ -2574,10 +2574,48 @@ class App:
    if browser:subprocess.Popen([browser,url])
    else:webbrowser.open(url)
   except Exception as e:messagebox.showerror('Browser',str(e))
+ def choose_watch_browser(self):
+  choices={'System default':''}
+  for name,rel in [('Brave','BraveSoftware/Brave-Browser/Application/brave.exe'),('Google Chrome','Google/Chrome/Application/chrome.exe'),('Microsoft Edge','Microsoft/Edge/Application/msedge.exe'),('Firefox','Mozilla Firefox/firefox.exe'),('Opera','Programs/Opera/launcher.exe')]:
+   for env in ('LOCALAPPDATA','PROGRAMFILES','PROGRAMFILES(X86)'):
+    base=os.getenv(env)
+    if base and (Path(base)/rel).is_file():choices[name]=str(Path(base)/rel); break
+  current=self.d['settings'].get('browser','')
+  if current and current not in choices.values() and Path(current).is_file():choices['Previously selected browser']=current
+  w=tk.Toplevel(self.root); w.title('Choose your browser'); w.configure(bg=BG); w.transient(self.root); w.resizable(False,False)
+  panel=tk.Frame(w,bg=BG,padx=24,pady=20); panel.pack(fill='both',expand=True)
+  self.label(panel,'Open video with',20).pack(anchor='w')
+  self.label(panel,'Choose your preferred browser.',11).pack(anchor='w',pady=(4,12))
+  selected=tk.StringVar(value=next((k for k,v in choices.items() if v==current),'System default'))
+  for name in choices:tk.Radiobutton(panel,text=name,variable=selected,value=name,bg=BG,fg=FG,selectcolor=PANEL,activebackground=BG,activeforeground=FG).pack(anchor='w',pady=3)
+  def browse():
+   path=filedialog.askopenfilename(parent=w,filetypes=[('Executable','*.exe')])
+   if path:
+    choices['Custom browser']=path; selected.set('Custom browser'); custom.configure(text=Path(path).name)
+  custom=tk.Radiobutton(panel,text='Custom browser',variable=selected,value='Custom browser',bg=BG,fg=FG,selectcolor=PANEL,activebackground=BG,activeforeground=FG); custom.pack(anchor='w')
+  self.btn(panel,'Browse…',browse).pack(anchor='w',pady=5)
+  result=[None]
+  def finish(remember):
+   if selected.get() not in choices:return
+   result[0]=(choices[selected.get()],remember); w.destroy()
+  buttons=tk.Frame(panel,bg=BG); buttons.pack(fill='x',pady=(14,0))
+  self.btn(buttons,'Just once',lambda:finish(False)).pack(side='left',padx=4)
+  self.btn(buttons,'Always',lambda:finish(True)).pack(side='left',padx=4)
+  self.btn(buttons,'Cancel',w.destroy).pack(side='left',padx=4)
+  w.bind('<Escape>',lambda e:w.destroy()); w.update_idletasks(); w.geometry('+%d+%d'%(self.root.winfo_rootx()+max(0,(self.root.winfo_width()-w.winfo_reqwidth())//2),self.root.winfo_rooty()+max(0,(self.root.winfo_height()-w.winfo_reqheight())//2))); w.grab_set(); self.root.wait_window(w)
+  return result[0]
  def watch(self,v,preview=False):
   if preview:return
   try:
-   browser=self.d['settings']['browser']; subprocess.Popen([browser,v['url']]) if browser else webbrowser.open(v['url'])
+   st=self.d['settings']
+   browser=st.get('browser','')
+   if not st.get('browser_remember',False):
+    choice=self.choose_watch_browser()
+    if choice is None:return
+    browser,remember=choice
+    if remember:st['browser']=browser; st['browser_remember']=True; self.save()
+   if browser:subprocess.Popen([browser,v['url']])
+   elif not webbrowser.open(v['url']):raise RuntimeError('Could not open the default browser.')
    if not preview:v['opened']=now(); self.save()
    self.music.watch()
   except Exception as e:messagebox.showerror('Browser',str(e))
@@ -3028,6 +3066,8 @@ class App:
   for k,title,values in [('cols','Columns',[2,3,4,5,6]),('rows','Rows',[1,2,3,4,5,6]),('seconds','Note display seconds',[15,30,60,120,180,300,600]),('fade','Note fade seconds',[1,2,3,4,5]),('quote_seconds','Quote display seconds',[30,60,120,180,300,600,900,1800,3600]),('quote_fade','Quote fade seconds',[1,2,3,4,5]),('end','End of pool',['stop','fill'])]:
    self.label(panel,title).pack(anchor='w'); var=tk.StringVar(value=str(st[k])); ttk.Combobox(panel,textvariable=var,values=values,state='readonly').pack(anchor='w'); fields[k]=var
   self.label(panel,'Browser executable (blank = system default)').pack(anchor='w'); b=tk.StringVar(value=st['browser']); ttk.Entry(panel,textvariable=b,width=65).pack(anchor='w'); self.btn(panel,'Browse',lambda:b.set(filedialog.askopenfilename(filetypes=[('Executable','*.exe')]))).pack(anchor='w'); welcome=tk.BooleanVar(value=st['welcome']); tk.Checkbutton(panel,text='Show welcome on launch',variable=welcome,bg=BG,fg=FG,selectcolor=PANEL).pack(anchor='w')
+  ask_browser=tk.BooleanVar(value=not st.get('browser_remember',False))
+  tk.Checkbutton(panel,text='Ask which browser to use when watching videos',variable=ask_browser,bg=BG,fg=FG,selectcolor=PANEL).pack(anchor='w')
   def save():
    try:
     a,b_days=int(opportunities.get()),int(cooldown.get()); rd=int(redemption_days.get())
@@ -3043,7 +3083,7 @@ class App:
    if not st['creator_spotlight']:self.dismiss_spotlight()
    self.schedule_spotlight()
    for k,var in fields.items():st[k]=var.get() if k=='end' else int(var.get())
-   st['azure_opacity']=azure_opacity.get(); st['azure_animation']=azure_animation.get(); st['startup_intro']=intro.get(); st.pop('intro_sound',None); st['browser']=b.get(); st['welcome']=welcome.get(); st['startup_fullscreen']=startup_fullscreen.get(); self.apply_display(display.get()); self.save(); self.show('Home')
+   st['azure_opacity']=azure_opacity.get(); st['azure_animation']=azure_animation.get(); st['startup_intro']=intro.get(); st.pop('intro_sound',None); st['browser']=b.get(); st['browser_remember']=not ask_browser.get(); st['welcome']=welcome.get(); st['startup_fullscreen']=startup_fullscreen.get(); self.apply_display(display.get()); self.save(); self.show('Home')
   self.btn(panel,'Save settings',save).pack(anchor='w',pady=8); self.btn(panel,'Refresh missing video durations',lambda:self.start_duration_backfill(True)).pack(anchor='w',pady=5); self.btn(panel,'Upgrade existing thumbnails',self.upgrade_library_thumbnails).pack(anchor='w',pady=5); self.btn(panel,'Show welcome screen',self.welcome).pack(anchor='w'); self.btn(panel,'Export library JSON',self.export).pack(anchor='w'); self.btn(panel,'Restore library JSON',self.restore).pack(anchor='w')
  def export(self):
   p=filedialog.asksaveasfilename(defaultextension='.json');
