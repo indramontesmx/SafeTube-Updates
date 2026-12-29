@@ -1,5 +1,5 @@
 {
-  "version": "0.5.1",
-  "sha256": "f8a6969c41a1f6e3eb2af476248ec36b7aa21d2ed33b7a2c0efb7d2b82393b45",
-  "notes": "Renamed All videos to Library and added a video count at the bottom of the Library page."
+  "version": "0.5.2",
+  "sha256": "8d692560db9043efab5744b10130b89091b2e9d9753f5cf307f55c98aa129c48",
+  "notes": "Fresh update requests and permanent white footer version. Includes Library rename and video count from 0.5.1."
 }
