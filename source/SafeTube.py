@@ -602,7 +602,7 @@ def discovery_stats(item):
  return ' · '.join(parts)
 class App:
  def __init__(self,root):
-  self.root=root; root.withdraw(); root.title('SafeTube '+VERSION); root.geometry('1100x780'); root.configure(bg=BG)
+  self.root=root; root.withdraw(); root.title('SafeTube '+VERSION); root.geometry(f'{min(1100,root.winfo_screenwidth()-40)}x{min(780,root.winfo_screenheight()-100)}'); root.configure(bg=BG)
   self.d={'schema_version':1,'videos':[],'settings':{'cols':3,'rows':2,'seconds':60,'fade':2,'quote_seconds':300,'quote_fade':2,'browser':'','welcome':True,'startup_intro':True,'end':'stop','display_mode':'Windowed','startup_fullscreen':False},'quotes':[],'playlists':[],'cycle':[],'page':0}
   if FILE.exists():
    try:
@@ -633,10 +633,17 @@ class App:
   self.home_footer_widgets=[]; self.home_seen=set(); self.home_rotation_active=False
   self.spotlight=None; self.spotlight_job=None; self.spotlight_hide_job=None; self.spotlight_anim_job=None; self.spotlight_seen=set(); self.spotlight_last=None
   self.nav=TextureFrame(root,bg=PANEL,highlightbackground=EDGE,highlightthickness=1); self.nav_buttons={}; self.nav.pack(side='left',fill='y',padx=(10,0),pady=5)
+  self.nav_canvas=tk.Canvas(self.nav,bg=PANEL,highlightthickness=0,width=224,yscrollincrement=16)
+  self.nav_scroll=DarkScrollbar(self.nav,orient='vertical',command=self.nav_canvas.yview)
+  self.nav_canvas.configure(yscrollcommand=self.nav_scroll.set)
+  self.nav_list=TextureFrame(self.nav_canvas,bg=PANEL); self.nav_window=self.nav_canvas.create_window(0,0,window=self.nav_list,anchor='nw')
+  self.nav_list.bind('<Configure>',lambda e:self.nav_canvas.configure(scrollregion=self.nav_canvas.bbox('all')),add='+')
+  self.nav_canvas.bind('<Configure>',lambda e:self.nav_canvas.itemconfigure(self.nav_window,width=e.width),add='+')
   for name in ['Home','Discover','Library','Blacklist','Favourites','Creators','Top rated','Unrated','Watch later','Recently added','Recently opened','Playlists','Quotes','Personal notes','Skins','Updates']:
-   button=self.btn(self.nav,name,lambda n=name:self.show(n)); button.configure(font=self.sidebar_font(),anchor='w',compound='left',width=208,padx=12,pady=7); button.pack(fill='x',padx=6,pady=2); self.nav_buttons[name]=button
+   button=self.btn(self.nav_list,name,lambda n=name:self.show(n)); button.configure(font=self.sidebar_font(),anchor='w',compound='left',width=208,padx=12,pady=7); button.pack(fill='x',padx=6,pady=2); self.nav_buttons[name]=button
   self.nav_edit=False; self.nav_drag=None
   self.nav_toggle=self.icon_btn(self.nav,'Reorder tabs',self.toggle_nav_edit,'Reorder sidebar tabs'); self.nav_toggle.pack(side='bottom',anchor='w',padx=6,pady=5)
+  self.nav_scroll.pack(side='right',fill='y'); self.nav_canvas.pack(side='left',fill='both',expand=True)
   for name,b in self.nav_buttons.items():
    b.bind('<ButtonPress-1>',lambda e,n=name:self.nav_press(e,n)); b.bind('<B1-Motion>',self.nav_motion); b.bind('<ButtonRelease-1>',self.nav_release)
   self.restore_nav_order(); self.refresh_nav_icons()
@@ -645,7 +652,7 @@ class App:
   root.bind_all('<MouseWheel>',self.wheel,add='+'); root.bind_all('<Button-4>',self.wheel,add='+'); root.bind_all('<Button-5>',self.wheel,add='+'); root.protocol('WM_DELETE_WINDOW',self.close)
   self.music=Music(self)
   root.after(12000,self.start_duration_backfill)
-  root.update_idletasks(); self.window_geometry='1100x780'; self.display_mode='Windowed'; self.home_revealed=False
+  root.update_idletasks(); self.window_geometry=f'{min(1100,root.winfo_screenwidth()-40)}x{min(780,root.winfo_screenheight()-100)}'; self.display_mode='Windowed'; self.home_revealed=False
   root.bind_all('<Control-w>',self.close_shortcut,add='+'); root.bind_all('<Control-W>',self.close_shortcut,add='+'); root.bind('<F11>',self.toggle_fullscreen); root.bind('<Escape>',self.exit_fullscreen)
   self.quote_since=time.monotonic(); self.quote_tick()
   if self.d['settings'].get('startup_intro',True):
@@ -1410,7 +1417,10 @@ class App:
   today=datetime.datetime.now().astimezone(); month=today.strftime('%B'); key=(today.year,today.month)
   body=TextureFrame(self.main,bg=BG); body.pack(fill='both',expand=True,pady=(12,4))
   board=TextureFrame(body,bg=PANEL,padx=12,pady=12,width=350); board.pack(side='right',fill='y',padx=(12,0)); board.pack_propagate(False)
-  self.label(board,'Hottest videos from '+month,16,bg=PANEL).pack(anchor='w',pady=(0,4))
+  board_heading=self.label(board,'Hottest videos from '+month,16,bg=PANEL,justify='left'); board_heading.pack(anchor='w',pady=(0,4))
+  def resize_board(e):
+   width=max(190,min(350,int(e.width*.30))); board.configure(width=width); board_heading.configure(wraplength=max(140,width-24))
+  body.bind('<Configure>',resize_board,add='+')
   self.label(board,'Monthly leaderboard · Top 25',10,bg=PANEL,fg=MUTED).pack(anchor='w',pady=(0,10))
   c=tk.Canvas(board,bg=PANEL,highlightthickness=0,yscrollincrement=1); c.smooth_wheel=True; c.wheel_target=None; c.wheel_job=None
   sb=DarkScrollbar(board,orient='vertical',command=lambda *args:self.direct_scroll(c,*args)); sb.pack(side='right',fill='y'); c.configure(yscrollcommand=sb.set); c.pack(fill='both',expand=True); self.active_canvas=c
@@ -1516,6 +1526,7 @@ class App:
       if hasattr(child,'action_icon'):
        child.action_image=nav_icon(child.action_icon,FG); child.configure(image=child.action_image)
      elif isinstance(child,tk.Label): child.configure(bg=BG,fg=FG)
+  self.nav_canvas.configure(bg=PANEL); self.nav_list.configure(bg=PANEL); self.nav_list._texture_resize()
   self.refresh_nav_icons(); self.thumb_cache.clear(); self.star_cache.clear(); self.show('Skins')
  def skins_page(self):
   self.label(self.main,'Choose a look for your library. Changes apply immediately and are saved.',11).pack(anchor='w',pady=(4,12))
@@ -1810,6 +1821,11 @@ class App:
   if len(cache)>limit: cache.popitem(last=False)
   return photo
  def wheel(self,event):
+  w=self.root.winfo_containing(event.x_root,event.y_root)
+  while w is not None and w is not self.nav_canvas:w=getattr(w,'master',None)
+  if w is self.nav_canvas:
+   delta=getattr(event,'delta',0); num=getattr(event,'num',0)
+   self.nav_canvas.yview_scroll(-3 if num==4 or delta>0 else 3,'units'); return 'break'
   c=self.active_canvas
   if c is None or not c.winfo_exists(): return
   w=self.root.winfo_containing(event.x_root,event.y_root)
