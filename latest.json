@@ -1,5 +1,5 @@
 {
-  "version": "0.5.0",
-  "sha256": "5c57ffe8310ad4a3560c8536d2902b0fb7701ceac599919a3232874b47630d8a",
-  "notes": "First official SafeTube update: animated update checker, download progress and sidebar version label."
+  "version": "0.5.1",
+  "sha256": "f8a6969c41a1f6e3eb2af476248ec36b7aa21d2ed33b7a2c0efb7d2b82393b45",
+  "notes": "Renamed All videos to Library and added a video count at the bottom of the Library page."
 }
