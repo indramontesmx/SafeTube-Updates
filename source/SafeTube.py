@@ -10,7 +10,7 @@ import math, time, re, html, io, hashlib, queue, tempfile
 from html.parser import HTMLParser
 from functools import lru_cache
 from collections import OrderedDict
-VERSION="0.5.3"
+VERSION="0.5.4"
 UPDATE_ROOT="https://raw.githubusercontent.com/indramontesmx/SafeTube-Updates/main/"
 BASE=Path(__file__).resolve().parent
 DATA=Path(os.getenv('LOCALAPPDATA',str(Path.home())))/'SafeTube'; DATA.mkdir(exist_ok=True)
@@ -2860,7 +2860,32 @@ class App:
   self.btn(panel,'Show automatic updates welcome message',lambda:self.update_prompt(enabled)).pack(anchor='w',pady=5)
  def update_startup(self):
   if not self.d['settings'].get('hide_update_prompt',False): self.update_prompt()
-  elif self.d['settings'].get('auto_updates',False): self.check_updates(True)
+  else: self.check_updates(True)
+  self.root.after(300000,self.background_update_check)
+ def background_update_check(self):
+  if not self.update_busy and not getattr(self,'update_notice',None): self.check_updates(True)
+  self.root.after(300000,self.background_update_check)
+ def dismiss_update_notice(self):
+  b=getattr(self,'update_notice',None)
+  if b is not None: b.destroy(); self.update_notice=None
+ def show_update_notice(self,m):
+  if self.d['settings'].get('dismissed_update_version')==m['version']:return
+  if getattr(self,'update_notice',None) is not None:return
+  b=tk.Frame(self.root,bg=PANEL,highlightthickness=1,highlightbackground=EDGE,padx=24,pady=12); self.update_notice=b
+  self.label(b,'New update available!',16,bg=PANEL).pack()
+  self.label(b,'SafeTube '+m['version']+' is now available. Would you like to update now?',11,bg=PANEL,wraplength=420,justify='center').pack(pady=8)
+  buttons=tk.Frame(b,bg=PANEL); buttons.pack()
+  def no():
+   self.d['settings']['dismissed_update_version']=m['version']; self.save(); self.dismiss_update_notice()
+  def yes():
+   if not self.update_busy: self.dismiss_update_notice(); self.install_update()
+  self.btn(buttons,'No',no).pack(side='left',padx=8); self.btn(buttons,'Yes',yes).pack(side='left',padx=8)
+  self.label(b,'SafeTube will automatically restart.',9,bg=PANEL,fg=MUTED).pack(pady=(8,0))
+  def slide(i=0):
+   if getattr(self,'update_notice',None) is not b:return
+   b.place(relx=.5,rely=1,y=-36+max(0,100-i*12),anchor='s'); b.lift()
+   if i<9:self.root.after(20,lambda:slide(i+1))
+  slide()
  def update_prompt(self,variable=None):
   st=self.d['settings']; w=tk.Toplevel(self.root); w.title('Welcome to SafeTube updates'); w.configure(bg=PANEL); w.transient(self.root); w.resizable(False,False)
   self.label(w,'Keep your SafeTube up to date',22,bg=PANEL).pack(padx=30,pady=(24,12))
@@ -2870,7 +2895,7 @@ class App:
    st['auto_updates']=value; st['hide_update_prompt']=hide.get(); self.save()
    if variable is not None: variable.set(value)
    w.destroy()
-   if value:self.check_updates(True)
+   self.check_updates(True)
   buttons=tk.Frame(w,bg=PANEL); buttons.pack(pady=(5,24)); self.btn(buttons,'Yes, please',lambda:choose(True)).pack(side='left',padx=8); self.btn(buttons,'No, thanks',lambda:choose(False)).pack(side='left',padx=8)
   w.protocol('WM_DELETE_WINDOW',lambda:w.destroy()); w.update_idletasks(); w.geometry('+%d+%d'%(max(0,self.root.winfo_rootx()+(self.root.winfo_width()-w.winfo_width())//2),max(0,self.root.winfo_rooty()+(self.root.winfo_height()-w.winfo_height())//2))); w.grab_set(); w.focus_set()
  def updates_page(self):
@@ -2895,11 +2920,15 @@ class App:
   if self.view=='Updates' and hasattr(self,'update_label') and self.update_label.winfo_exists(): self.update_label.configure(text=msg)
  def check_updates(self,automatic=False):
   if self.update_busy:return
-  self.update_busy=True; self.update_progress=None; self.update_offer=None; self.update_message('Checking for updates…')
+  self.update_busy=True; self.update_progress=None; self.update_message('Checking for updates…')
   def work():
    try:
-    req=urllib.request.Request(UPDATE_ROOT+'latest.json?ts='+str(time.time_ns()),headers={'User-Agent':'SafeTube/'+VERSION,'Cache-Control':'no-cache'})
-    with urllib.request.urlopen(req,timeout=15) as r: m=json.loads(r.read(65536))
+    try:
+     req=urllib.request.Request('https://api.github.com/repos/indramontesmx/SafeTube-Updates/contents/latest.json?ref=main',headers={'User-Agent':'SafeTube/'+VERSION,'Accept':'application/vnd.github.raw+json','Cache-Control':'no-cache, max-age=0'})
+     with urllib.request.urlopen(req,timeout=10) as r: m=json.loads(r.read(65536))
+    except Exception:
+     req=urllib.request.Request(UPDATE_ROOT+'latest.json?ts='+str(time.time_ns()),headers={'User-Agent':'SafeTube/'+VERSION,'Cache-Control':'no-cache'})
+     with urllib.request.urlopen(req,timeout=15) as r: m=json.loads(r.read(65536))
     version=m['version']; assert re.fullmatch(r'\d+\.\d+\.\d+',version); assert re.fullmatch(r'[a-f0-9]{64}',m['sha256'])
     self.update_queue.put(('checked',(m,automatic)))
    except urllib.error.HTTPError as e:self.update_queue.put(('error','No update has been published yet.' if e.code==404 else 'Could not check for updates. Please try again.'))
@@ -2918,6 +2947,7 @@ class App:
      else:
       self.update_offer=m; self.update_message('Version '+m['version']+' is available.\n'+str(m.get('notes','')))
       if automatic and self.d['settings'].get('auto_updates',False):self.install_update()
+      else:self.show_update_notice(m)
     elif kind=='downloaded':self.apply_update(value)
   except queue.Empty:pass
   if self.view=='Updates' and hasattr(self,'update_label') and self.update_label.winfo_exists():
@@ -2929,6 +2959,7 @@ class App:
   if self.update_busy:return
   if not self.update_offer:self.update_message('Check for an available update first.'); return
   if getattr(sys,'frozen',False):self.update_message('Automatic updates require the Python launcher installation.'); return
+  self.dismiss_update_notice()
   m=self.update_offer; self.update_busy=True; self.update_progress=None; self.update_message('Downloading update… SafeTube will restart automatically.')
   def work():
    try:
