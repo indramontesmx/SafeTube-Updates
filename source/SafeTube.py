@@ -10,7 +10,7 @@ import math, time, re, html, io, hashlib, queue, tempfile
 from html.parser import HTMLParser
 from functools import lru_cache
 from collections import OrderedDict
-VERSION="0.5.2"
+VERSION="0.5.3"
 UPDATE_ROOT="https://raw.githubusercontent.com/indramontesmx/SafeTube-Updates/main/"
 BASE=Path(__file__).resolve().parent
 DATA=Path(os.getenv('LOCALAPPDATA',str(Path.home())))/'SafeTube'; DATA.mkdir(exist_ok=True)
@@ -1398,7 +1398,10 @@ class App:
    self.quote_label=self.label(self.main,'',11,fg=MUTED,wraplength=800); self.quote_label.configure(height=3); self.quote_label.pack(pady=5)
    self.paint_quote()
   if name=='Library':
-   self.label(self.main,f'{len(vs):,} video'+('' if len(vs)==1 else 's')+' in your library',10,fg=MUTED).pack(side='bottom',anchor='w',pady=(5,0))
+   self.footer.update_idletasks(); self.main.update_idletasks()
+   count_label=self.label(self.footer,f'{len(vs):,} video'+('' if len(vs)==1 else 's')+' in your library',10,fg=MUTED)
+   self.home_footer_widgets.append(count_label)
+   count_label.place(x=max(0,self.main.winfo_rootx()-self.footer.winfo_rootx()),rely=0.5,anchor='w'); count_label.lift()
   self.virtual_grid(vs,st)
  def home_page(self):
   today=datetime.datetime.now().astimezone(); month=today.strftime('%B'); key=(today.year,today.month)
