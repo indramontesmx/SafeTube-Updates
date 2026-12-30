@@ -753,9 +753,19 @@ class App:
  def reveal_home(self):
   if self.home_revealed:return
   self.home_revealed=True
-  self.show('Home'); self.root.attributes('-topmost',False); self.root.deiconify(); self.root.update_idletasks()
+  self.root.attributes('-alpha',0.0)
+  self.root.configure(bg=BG)
+  self.root.geometry(self.window_geometry)
+  self.show('Home')
+  self.root.attributes('-topmost',False)
   self.apply_display('Fullscreen' if self.d['settings'].get('startup_fullscreen',False) else self.d['settings'].get('display_mode','Windowed'))
+  self.root.deiconify()
+  self.root.update_idletasks()
   self.quote_waiting_for_welcome=False; self.quote_since=time.monotonic(); self.paint_quote()
+  def reveal_ready():
+   self.root.update_idletasks()
+   self.root.after_idle(lambda:self.root.attributes('-alpha',1.0))
+  self.root.after_idle(reveal_ready)
   self.music.startup()
   self.schedule_spotlight()
   self.update_busy=False; self.update_status="Ready to check for updates."; self.update_offer=None; self.update_queue=queue.Queue()
