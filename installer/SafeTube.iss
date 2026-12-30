@@ -25,13 +25,22 @@ Source: "..\dist\SafeTube\*"; DestDir: "{app}"; Flags: ignoreversion recursesubd
 Name: "{autoprograms}\SafeTube"; Filename: "{app}\SafeTube.exe"
 Name: "{autodesktop}\SafeTube"; Filename: "{app}\SafeTube.exe"; Tasks: desktopicon
 [Run]
-Filename: "{app}\SafeTube.exe"; Description: "Launch SafeTube"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\SafeTube.exe"; WorkingDir: "{app}"; Description: "Launch SafeTube"; Flags: nowait postinstall skipifsilent; Check: NotUpdate
+Filename: "{app}\SafeTube.exe"; WorkingDir: "{app}"; Flags: nowait skipifnotsilent; Check: IsUpdate
 
 [Code]
-procedure CurStepChanged(CurStep: TSetupStep);
-var ResultCode: Integer;
+function IsUpdate: Boolean;
+var I: Integer;
 begin
-  if (CurStep = ssDone) and (ExpandConstant('{param:UPDATE|}') <> '') then begin
-    Exec(ExpandConstant('{app}\\SafeTube.exe'), '', ExpandConstant('{app}'), SW_SHOWNORMAL, ewNoWait, ResultCode);
-  end;
+  Result := False;
+  for I := 1 to ParamCount do
+    if CompareText(ParamStr(I), '/UPDATE') = 0 then begin
+      Result := True;
+      Exit;
+    end;
+end;
+
+function NotUpdate: Boolean;
+begin
+  Result := not IsUpdate;
 end;
