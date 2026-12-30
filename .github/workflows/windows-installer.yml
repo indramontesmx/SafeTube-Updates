@@ -24,7 +24,7 @@ jobs:
           python installer/build_icon.py
           python -m py_compile source/SafeTube.py source/music.py source/accounts.py source/account_storage.py source/account_ui.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python installer/prepare_windows.py 0.7.2
+          python installer/prepare_windows.py 0.7.3
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Copy-Item installer/SafeTube.ico source/SafeTube.ico
           python -m py_compile source/SafeTube.py
@@ -44,11 +44,11 @@ jobs:
         run: |
           choco install innosetup --yes --no-progress
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DBuildVersion=0.7.2 installer/SafeTube.iss
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DBuildVersion=0.7.3 installer/SafeTube.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         with:
-          name: SafeTube-Windows-x64-0.7.2
+          name: SafeTube-Windows-x64-0.7.3
           path: installer/output/*.exe
           if-no-files-found: error
       - name: Publish Windows release candidate
@@ -56,10 +56,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $file = 'installer/output/SafeTube-Setup-0.7.2-x64.exe'
+          $file = 'installer/output/SafeTube-Setup-0.7.3-x64.exe'
           $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
-          @{version='0.7.2';sha256=$hash;notes='Friends system test'} | ConvertTo-Json | Set-Content installer/output/windows-update.json -Encoding utf8NoBOM
-          gh release create windows-v0.7.2 $file --title "SafeTube 0.7.2 Windows release candidate" --notes "Manual test build: friends, requests, profile discovery and presence." --prerelease --latest=false
+          @{version='0.7.3';sha256=$hash;notes='Video Shelf test'} | ConvertTo-Json | Set-Content installer/output/windows-update.json -Encoding utf8NoBOM
+          gh release create windows-v0.7.3 $file --title "SafeTube 0.7.3 Windows release candidate" --notes "Manual test build: profile video shelves, privacy, management and pull-out covers." --prerelease --latest=false
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 # Retry after compact initialization fix
