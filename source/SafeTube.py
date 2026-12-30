@@ -648,7 +648,7 @@ class App:
   self.nav_list=TextureFrame(self.nav_canvas,bg=PANEL); self.nav_window=self.nav_canvas.create_window(0,0,window=self.nav_list,anchor='nw')
   self.nav_list.bind('<Configure>',lambda e:self.nav_canvas.configure(scrollregion=self.nav_canvas.bbox('all')),add='+')
   self.nav_canvas.bind('<Configure>',lambda e:self.nav_canvas.itemconfigure(self.nav_window,width=e.width),add='+')
-  for name in ['Home','Discover','Library','Blacklist','Favourites','Creators','Top rated','Unrated','Watch later','Recently added','Recently opened','Playlists','Quotes','Personal notes','Skins','Updates']:
+  for name in ['Home','Discover','Library','Blacklist','Favourites','Creators','Friends','Top rated','Unrated','Watch later','Recently added','Recently opened','Playlists','Quotes','Personal notes','Skins','Updates']:
    button=self.btn(self.nav_list,name,lambda n=name:self.show(n)); button.configure(font=self.sidebar_font(),anchor='w',compound='left',width=208,padx=12,pady=3 if self.compact_display else 7); button.pack(fill='x',padx=6,pady=2); self.nav_buttons[name]=button
   self.nav_edit=False; self.nav_drag=None
   self.nav_toggle=self.icon_btn(self.nav,'Reorder tabs',self.toggle_nav_edit,'Reorder sidebar tabs'); self.nav_toggle.pack(side='bottom',anchor='w',padx=6,pady=5)
@@ -1368,6 +1368,7 @@ class App:
    for option in SORT_OPTIONS: menu.add_command(label=option,command=lambda o=option:change_sort(o))
    control.configure(menu=menu); control.pack(side='right'); self.label(heading,'Sort by',10,fg=MUTED).pack(side='right',padx=8)
   else: self.label(self.main,name,22).pack(anchor='w')
+  if name=='Friends': self.friends_page(); return
   if name=='My Profile': self.profile_page(); return
   if name=='Updates': self.updates_page(); return
   if name=='Creators': self.creators_page(); return
@@ -1697,6 +1698,82 @@ class App:
    except (RuntimeError,tk.TclError):pass
   threading.Thread(target=work,daemon=True).start()
   return label
+ def friends_page(self):
+  import accounts, base64
+  from tkinter import simpledialog
+  self.clear()
+  bar=TextureFrame(self.main,bg=BG); bar.pack(fill='x')
+  self.label(bar,'Friends',22).pack(side='left')
+  if not self.account.online:
+   self.label(self.main,'Go online to connect with friends.',12,fg=MUTED).pack(pady=20)
+   return
+  def call(fn):
+   return self.account.run(self.root,fn)
+  try:
+   token=self.account.access()
+   rows=call(lambda:accounts.connections(token))
+   presence=call(lambda:accounts.friends_presence(token))
+  except Exception as exc:
+   self.label(self.main,str(exc),12,fg=MUTED).pack(pady=20); return
+  def action(p,a):
+   if a in ('block','remove') and not messagebox.askyesno('Friends',a.title()+' '+p['display_name']+'?',parent=self.root): return
+   try:
+    t=self.account.access()
+    call(lambda:accounts.friend_action(t,p['id'],a))
+    self.show('Friends')
+   except Exception as exc: messagebox.showerror('Friends',str(exc),parent=self.root)
+  def avatar(p):
+   raw=''
+   if p.get('avatar_url'):
+    try: raw=base64.b64encode(call(lambda:accounts.avatar_download(token,p['id']))).decode('ascii')
+    except Exception: pass
+   return {'id':'social-'+p['id'],'avatar':raw}
+  def visit(p):
+   if not self.account.online: return
+   self.clear()
+   self.btn(self.main,'‹ Back to Friends',lambda:self.show('Friends')).pack(anchor='w')
+   h=TextureFrame(self.main,bg=BG); h.pack(fill='x',pady=20)
+   self.creator_avatar(h,avatar(p),136,BG).pack(pady=8)
+   self.label(h,p['display_name'],26).pack()
+   self.label(h,p['safetube_id'],12,fg=MUTED).pack()
+   self.label(h,p.get('bio') or '',12,wraplength=500,justify='center').pack(pady=10)
+   if p.get('relationship')=='friend': self.label(h,'● Online' if presence.get(p['id']) else '● Offline',11,fg=MUTED).pack()
+   controls=TextureFrame(h,bg=BG); controls.pack(pady=10)
+   buttons(p,controls)
+  def buttons(p,parent):
+   rel=p.get('relationship','')
+   choices={'friend':[('Remove friend','remove'),('Block','block')],'incoming':[('Accept','accept'),('Decline','decline'),('Block','block')],'outgoing':[('Cancel request','cancel'),('Block','block')],'blocked':[('Unblock','unblock')]}.get(rel,[('Add Friend','send'),('Block','block')])
+   for label,a in choices: self.btn(parent,label,lambda a=a:action(p,a)).pack(side='left',padx=3)
+  def search():
+   identity=simpledialog.askstring('Add Friend','Enter their SafeTube ID (username#12345)',parent=self.root)
+   if not identity: return
+   try:
+    p=call(lambda:accounts.find_user(token,identity))
+    if not p: messagebox.showinfo('Add Friend','No matching user found.',parent=self.root); return
+    p.update(next((x for x in rows if x['id']==p['id']),{}))
+    visit(p)
+   except Exception as exc: messagebox.showerror('Add Friend',str(exc),parent=self.root)
+  self.btn(bar,'Add Friend',search).pack(side='right')
+  self.btn(bar,'Refresh',lambda:self.show('Friends')).pack(side='right',padx=5)
+  filters=TextureFrame(self.main,bg=BG); filters.pack(fill='x',pady=10)
+  area=TextureFrame(self.main,bg=BG); area.pack(fill='both',expand=True)
+  def render(mode):
+   self.social_filter=mode
+   for child in area.winfo_children(): child.destroy()
+   matches=[p for p in rows if (p['relationship']=='friend' and (mode=='All friends' or mode=='Online' and presence.get(p['id']))) or (mode=='Pending' and p['relationship'] in ('incoming','outgoing')) or (mode=='Blocked' and p['relationship']=='blocked')]
+   if not matches: self.label(area,'No users in this section.',12,fg=MUTED).pack(pady=20)
+   for p in matches:
+    line=TextureFrame(area,bg=PANEL); line.pack(fill='x',pady=3)
+    pic=self.creator_avatar(line,avatar(p),56,PANEL); pic.pack(side='left',padx=8,pady=6); pic.bind('<Button-1>',lambda e,p=p:visit(p))
+    info=TextureFrame(line,bg=PANEL); info.pack(side='left',fill='x',expand=True)
+    label=self.label(info,p['display_name'],14,bg=PANEL); label.pack(anchor='w'); label.bind('<Button-1>',lambda e,p=p:visit(p))
+    status=('Online' if presence.get(p['id']) else 'Offline') if p['relationship']=='friend' else p['relationship'].title()
+    self.label(info,p['safetube_id']+' · '+status,10,bg=PANEL,fg=MUTED).pack(anchor='w')
+    controls=TextureFrame(line,bg=PANEL); controls.pack(side='right',padx=8); buttons(p,controls)
+  pending=sum(p['relationship']=='incoming' for p in rows)
+  for mode in ('All friends','Online','Pending','Blocked'):
+   self.btn(filters,mode+(f' ({pending})' if mode=='Pending' and pending else ''),lambda m=mode:render(m)).pack(side='left',padx=3)
+  render(getattr(self,'social_filter','All friends'))
  def profile_page(self):
   self.clear()
   toolbar=TextureFrame(self.main,bg=BG); toolbar.pack(fill='x')
