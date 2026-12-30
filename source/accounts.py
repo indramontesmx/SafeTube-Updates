@@ -137,3 +137,25 @@ def set_presence(token, online):
 
 def friends_presence(token):
     return request("/rest/v1/rpc/get_friends_presence", {}, token) or []
+
+def social_rpc(token, name, data=None):
+    return request("/rest/v1/rpc/" + name, data or {}, token)
+
+def find_user(token, identity):
+    identity = identity.strip().lower()
+    if not re.fullmatch(r"[a-z0-9_]{3,24}#[0-9]{5}", identity):
+        raise ValueError("Enter a SafeTube ID, for example username#12345.")
+    rows = social_rpc(token, "find_safetube_user", {"p_safetube_id": identity})
+    return rows[0] if rows else None
+
+def connections(token):
+    return social_rpc(token, "get_social_connections") or []
+
+def friend_action(token, uid, action):
+    return social_rpc(token, "friend_action", {"p_target": uid, "p_action": action})
+
+def presence(token, online):
+    return social_rpc(token, "set_presence", {"p_online": bool(online)})
+
+def friends_presence(token):
+    return {p["user_id"]: p["is_online"] for p in social_rpc(token, "get_friends_presence") or []}
