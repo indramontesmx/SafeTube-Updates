@@ -37,10 +37,25 @@ class Intro:
   self.alpha_item=self.c.create_text(self.width/2-fw/2+bx,self.height/2-fh/2+by+8,text='ALPHA',anchor='ne',font=('Segoe UI',max(10,round((bounds[2]-bounds[0] if bounds else fw*.6)*.045)),'bold'),fill='#168bea',state='hidden')
   self.mark=self.c.create_image(self.width/2,self.height/2,state='hidden')
   self.text=self.c.create_text(self.width/2,self.height/2,text='Your library. Your attention. Your choice.',font=('Segoe UI',max(15,min(32,self.width//48))),fill=self.bg,width=int(self.width*.9),justify='center')
-  self.skip=self.c.create_text(self.width/2,self.height*.96,text='Click or press Enter / Space to skip',font=('Segoe UI',10),fill='#586b55' if self.bliss else '#777b88')
+  self.skip=self.c.create_text(self.width/2,self.height*.96,text='Click or press Enter / Space to skip',font=('Segoe UI',10),fill='#586b55' if self.bliss else '#777b88',state='hidden')
+  self.skip_motion=None; self.skip_level=0.; self.skip_tick=time.monotonic(); self.skip_pointer=self.w.winfo_pointerxy()
+  self.w.bind('<Motion>',self.motion)
   for key in ('<Button-1>','<Return>','<space>','<Escape>'): self.w.bind(key,self.finish)
   self.w.protocol('WM_DELETE_WINDOW',self.finish); self.w.focus_set(); self.start=time.monotonic()
   self.job=self.w.after(0,self.safe_tick)
+ def motion(self,event):
+  pos=(event.x_root,event.y_root)
+  if pos!=self.skip_pointer:self.skip_pointer=pos; self.skip_motion=time.monotonic()
+ def animate_skip(self):
+  now=time.monotonic(); dt=now-self.skip_tick; self.skip_tick=now
+  target=1 if self.skip_motion is not None and now-self.skip_motion<2 else 0
+  self.skip_level=max(0,min(1,self.skip_level+(1 if target else -1)*dt/.18))
+  a=self.skip_level
+  if not a:self.c.itemconfigure(self.skip,state='hidden'); return
+  bg=(16,41,31) if self.christmas else (247,244,233) if self.bliss else (8,9,14)
+  fg=(88,107,85) if self.bliss else (119,123,136)
+  self.c.itemconfigure(self.skip,state='normal',fill='#%02x%02x%02x'%tuple(round(x+(y-x)*a) for x,y in zip(bg,fg)))
+  self.c.tag_raise(self.skip)
  def safe_tick(self):
   try: self.tick()
   except Exception:
@@ -51,6 +66,7 @@ class Intro:
   if self.closed:return
   t=time.monotonic()-self.start
   if t>=8: self.finish(); return
+  self.animate_skip()
   if self.christmas:
    i=min(119,int(t*15))
    if i!=self.last_logo:
