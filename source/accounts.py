@@ -159,3 +159,31 @@ def presence(token, online):
 
 def friends_presence(token):
     return {p["user_id"]: p["is_online"] for p in social_rpc(token, "get_friends_presence") or []}
+
+def shelf_request(token, table, filters=None, data=None, method="GET"):
+    path = "/rest/v1/" + table
+    if filters:
+        path += "?" + urllib.parse.urlencode(filters)
+    return request(path, data, token, method)
+
+def get_shelves(token, owner):
+    return shelf_request(token, "video_shelves", {"owner_id":"eq."+owner,"select":"*,shelf_videos(*)","order":"position.asc,created_at.asc"}) or []
+
+def create_shelf(token, owner, title, visibility="friends"):
+    return shelf_request(token, "video_shelves", data={"owner_id":owner,"title":title,"visibility":visibility}, method="POST")
+
+def edit_shelf(token, shelf, title, visibility):
+    return shelf_request(token, "video_shelves", {"id":"eq."+shelf}, {"title":title,"visibility":visibility}, "PATCH")
+
+def delete_shelf(token, shelf):
+    return shelf_request(token, "video_shelves", {"id":"eq."+shelf}, method="DELETE")
+
+def add_shelf_video(token, shelf, video, position):
+    data={"shelf_id":shelf,"youtube_id":video["youtube_id"],"title":video["title"],"creator":video.get("creator",""),"duration":video.get("duration",""),"position":position}
+    return shelf_request(token,"shelf_videos",data=data,method="POST")
+
+def remove_shelf_video(token, item):
+    return shelf_request(token,"shelf_videos",{"id":"eq."+item},method="DELETE")
+
+def move_shelf_video(token, item, position):
+    return shelf_request(token,"shelf_videos",{"id":"eq."+item},{"position":position},"PATCH")
