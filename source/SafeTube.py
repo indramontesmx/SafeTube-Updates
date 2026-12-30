@@ -1550,6 +1550,17 @@ class App:
    menu=tk.Menu(control,tearoff=False,bg=PANEL,fg=FG,activebackground=SELECT,activeforeground=FG,font=('Segoe UI',10))
    for option in SORT_OPTIONS: menu.add_command(label=option,command=lambda o=option:change_sort(o))
    control.configure(menu=menu); control.pack(side='right'); self.label(heading,'Sort by',10,fg=MUTED).pack(side='right',padx=8)
+   if name=='Library':
+    search=tk.StringVar(master=heading,value=getattr(self,'library_query',''))
+    field=tk.Entry(heading,textvariable=search,width=24,bg=PANEL,fg=FG,insertbackground=FG,relief='flat',highlightthickness=1,highlightbackground=EDGE,font=('Segoe UI',11))
+    def apply_search(event=None):
+     self.library_query=search.get().strip(); self.show('Library')
+    def clear_search(event=None):
+     self.library_query=''; self.show('Library')
+    self.btn(heading,'×',clear_search).pack(side='right',padx=(2,12))
+    self.btn(heading,'Search',apply_search).pack(side='right',padx=3)
+    field.pack(side='right',ipady=5); field.bind('<Return>',apply_search); field.bind('<Escape>',clear_search)
+    self.label(heading,'Library search',10,fg=MUTED).pack(side='right',padx=6)
   else: self.label(self.main,name,22).pack(anchor='w')
   if name=='Friends': self.friends_page(); return
   if name=='My Profile': self.profile_page(); return
@@ -1603,8 +1614,16 @@ class App:
    self.quote_label=self.label(self.main,'',11,fg=MUTED,wraplength=800); self.quote_label.configure(height=3); self.quote_label.pack(pady=5)
    self.paint_quote()
   if name=='Library':
+   library_total=len(vs); query=getattr(self,'library_query','').casefold().split()
+   if query:
+    def matches(v):
+     creator=self.creator_for(v)
+     haystack=' '.join(str(v.get(k) or '') for k in ('title','channel','description'))+' '+(creator.get('name','') if creator else '')
+     return all(word in haystack.casefold() for word in query)
+    vs=[v for v in vs if matches(v)]
+    if not vs:self.label(self.main,'No matching videos in your library.',11,fg=MUTED).pack(pady=8)
    self.footer.update_idletasks(); self.main.update_idletasks()
-   count_label=self.label(self.footer,f'{len(vs):,} video'+('' if len(vs)==1 else 's')+' in your library',10,fg=MUTED)
+   count_label=self.label(self.footer,(f'{len(vs):,} of {library_total:,} videos match' if query else f'{len(vs):,} video'+('' if len(vs)==1 else 's')+' in your library'),10,fg=MUTED)
    self.home_footer_widgets.append(count_label)
    count_label.place(x=max(0,self.main.winfo_rootx()-self.footer.winfo_rootx()),rely=0.5,anchor='w'); count_label.lift()
   self.virtual_grid(vs,st)
