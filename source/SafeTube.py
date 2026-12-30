@@ -1644,7 +1644,18 @@ class App:
   c.bind('<Configure>',draw); c.bind('<Button-1>',move)
 
  def load_logo(self):
-  im=Image.open(BASE/('christmas_logo.png' if self.skin=='Christmas Classic' else 'bliss_logo.png' if self.skin=='Bliss' else 'logo.webp')); im.thumbnail((185,65)); self.logo=ImageTk.PhotoImage(im)
+  from PIL import ImageFont
+  im=Image.open(BASE/('christmas_logo.png' if self.skin=='Christmas Classic' else 'bliss_logo.png' if self.skin=='Bliss' else 'logo.webp')).convert('RGBA')
+  im.thumbnail((185,65),Image.Resampling.LANCZOS)
+  bounds=im.getchannel('A').point(lambda a:255 if a>32 else 0).getbbox()
+  if bounds:
+   try:font=ImageFont.truetype('segoeuib.ttf',11)
+   except OSError:font=ImageFont.load_default()
+   d=ImageDraw.Draw(im); box=d.textbbox((0,0),'ALPHA',font=font); tw=box[2]-box[0]; th=box[3]-box[1]
+   y=bounds[3]+2; canvas=Image.new('RGBA',(im.width,max(im.height,y+th+2))); canvas.alpha_composite(im)
+   ImageDraw.Draw(canvas).text((max(0,bounds[2]-tw),y-box[1]),'ALPHA',font=font,fill='#168bea')
+   im=canvas
+  self.logo=ImageTk.PhotoImage(im)
  def apply_skin(self,name):
   if name!='Obsidian':return
   self.skin=name; set_palette(name); self.d['settings']['skin']=name; self.save()
