@@ -1718,8 +1718,49 @@ class App:
  def creator_avatar(self,p,c,size=56,bg=None):
   bg=PANEL if bg is None else bg
   photo=self.creator_photo(c,size,bg); l=tk.Label(p,image=photo,bg=bg,bd=0); l.image=photo; return l
+ def creator_categories(self):
+  return self.d.setdefault('creator_categories',[{'id':k,'name':n,'icon':i} for k,n,i in (
+   ('comedy','Comedy','😂'),('food','Food','🍴'),('sports','Sports','⚽'),('spirituality','Spirituality','☀'),('education','Education','🎓'),('art','Art','🎨'),('news','News','📰'),('music','Music','♫'),('gaming','Gaming','🎮'),('science','Science','🔬'),('technology','Technology','💻'),('fitness','Fitness','💪'),('film','Film','🎬'),('travel','Travel','✈'),('nature','Nature','🌿'),('history','History','🏛'))])
+ def edit_creator_categories(self,c):
+  win=tk.Toplevel(self.root); win.title('Creator categories'); win.configure(bg=BG); win.transient(self.root)
+  w,h=520,590; win.geometry(f'{w}x{h}+{self.root.winfo_rootx()+max(0,(self.root.winfo_width()-w)//2)}+{self.root.winfo_rooty()+max(0,(self.root.winfo_height()-h)//2)}'); win.grab_set()
+  self.label(win,'Categories for '+c['name'],16).pack(pady=10)
+  area=tk.Frame(win,bg=BG); area.pack(fill='both',expand=True,padx=14)
+  canvas=tk.Canvas(area,bg=BG,highlightthickness=0); sb=tk.Scrollbar(area,command=canvas.yview); sb.pack(side='right',fill='y'); canvas.pack(side='left',fill='both',expand=True); canvas.configure(yscrollcommand=sb.set)
+  body=tk.Frame(canvas,bg=BG); window=canvas.create_window((0,0),window=body,anchor='nw')
+  body.bind('<Configure>',lambda e:canvas.configure(scrollregion=canvas.bbox('all'))); canvas.bind('<Configure>',lambda e:canvas.itemconfigure(window,width=e.width))
+  selected=set(c.get('category_ids',[]))
+  def toggle(k,v):
+   if v:selected.add(k)
+   else:selected.discard(k)
+   c['category_ids']=sorted(selected); self.save()
+  def redraw():
+   for child in body.winfo_children():child.destroy()
+   for i,cat in enumerate(sorted(self.creator_categories(),key=lambda x:x['name'].casefold())):
+    v=tk.BooleanVar(value=cat['id'] in selected)
+    b=tk.Checkbutton(body,text=cat['icon']+'  '+cat['name'],variable=v,command=lambda k=cat['id'],v=v:toggle(k,v.get()),bg=BG,fg=FG,selectcolor=PANEL,activebackground=PANEL,activeforeground=FG,anchor='w',font=('Segoe UI',11))
+    b.grid(row=i//2,column=i%2,sticky='ew',padx=5,pady=3)
+   body.columnconfigure(0,weight=1); body.columnconfigure(1,weight=1)
+  redraw()
+  self.label(win,'Create a custom category',12).pack(pady=(10,4))
+  icons='😂 🍴 ⚽ ☀ 🎓 🎨 📰 ♫ 🎮 🔬 💻 💪 🎬 ✈ 🌿 🏛 ★ ♥ 📚 🐾 🚗 🔧 🏠 💡 🎭 🎸 🎤 🧘 🌎 🧠 💰 📷 🎯 🍎 ☕ 🏆 ⚙ ✎'.split()
+  icon=tk.StringVar(value=icons[0]); palette=tk.Frame(win,bg=BG); palette.pack(padx=10)
+  for i,symbol in enumerate(icons):
+   tk.Radiobutton(palette,text=symbol,variable=icon,value=symbol,indicatoron=False,bg=PANEL,fg=FG,selectcolor=SELECT,activebackground=HOVER,activeforeground=FG,width=3,font=('Segoe UI Emoji',12)).grid(row=i//10,column=i%10,padx=1,pady=1)
+  name=tk.StringVar(); entry=tk.Entry(win,textvariable=name,bg=PANEL,fg=FG,insertbackground=FG); entry.pack(fill='x',padx=20,pady=6)
+  def create():
+   n=name.get().strip()
+   if not n:return
+   if any(x['name'].casefold()==n.casefold() for x in self.creator_categories()):messagebox.showerror('Category','That category already exists.',parent=win); return
+   k=uid(); self.creator_categories().append({'id':k,'name':n,'icon':icon.get()}); toggle(k,True); name.set(''); redraw()
+  self.btn(win,'+ Create category',create).pack(pady=3)
+  def close():
+   win.destroy(); self.show('Creator: '+c['id'])
+  self.btn(win,'Done',close).pack(pady=8); win.protocol('WM_DELETE_WINDOW',close)
  def sorted_saved_creators(self):
   rows=list(self.d.get('creators',[]))
+  active=getattr(self,'creator_category_filter','')
+  if active:rows=[c for c in rows if active in c.get('category_ids',[])]
   choice=self.d['settings'].get('saved_creator_sort','Alphabetical: A–Z')
   if choice=='Recently added':return list(reversed(rows))
   if choice=='Oldest added':return rows
@@ -1740,6 +1781,18 @@ class App:
   menu=tk.Menu(control,tearoff=False,bg=PANEL,fg=FG,activebackground=SELECT,activeforeground=FG,font=('Segoe UI',10))
   for option in options:menu.add_command(label=option,command=lambda o=option:change_sort(o))
   control.configure(menu=menu); control.pack(side='right',padx=8); self.label(toolbar,'Sort by',10,fg=MUTED).pack(side='right')
+  active=getattr(self,'creator_category_filter','')
+  used={k for c in self.d.get('creators',[]) for k in c.get('category_ids',[])}
+  cats=sorted([x for x in self.creator_categories() if x['id'] in used],key=lambda x:x['name'].casefold())
+  chosen=next((x for x in cats if x['id']==active),None)
+  if not chosen:self.creator_category_filter=''
+  filter_btn=tk.Menubutton(toolbar,text=(chosen['icon']+' '+chosen['name'] if chosen else '☷')+'  ▾',bg=PANEL,fg=FG,activebackground=HOVER,activeforeground=FG,relief='flat',padx=10,pady=7,font=('Segoe UI',10))
+  filter_menu=tk.Menu(filter_btn,tearoff=False,bg=PANEL,fg=FG,activebackground=SELECT,activeforeground=FG)
+  def filter_by(k):
+   self.creator_category_filter=k; self.show('Creators')
+  filter_menu.add_command(label='All creators',command=lambda:filter_by(''))
+  for cat in cats:filter_menu.add_command(label=cat['icon']+'  '+cat['name'],command=lambda k=cat['id']:filter_by(k))
+  filter_btn.configure(menu=filter_menu); filter_btn.pack(side='right',padx=5)
   mode=self.d['settings'].get('creators_view','List')
   def change(value):
    self.d['settings']['creators_view']=value; self.save(); self.show('Creators')
@@ -2153,6 +2206,7 @@ class App:
   else:
    self.btn(toolbar,'Remove creator',lambda:self.remove_creator(c)).pack(side='right')
    self.btn(toolbar,'Edit creator',lambda:self.edit_creator(c)).pack(side='right',padx=5)
+   self.btn(toolbar,'+ Add category',lambda:self.edit_creator_categories(c)).pack(side='right',padx=5)
   header=TextureFrame(self.main,bg=BG); header.pack(fill='x',pady=(20,20))
   avatar_label=self.creator_avatar(header,c,136,BG); avatar_label.pack(anchor='center',pady=(0,10))
   def refresh_avatar():
@@ -2175,6 +2229,9 @@ class App:
   if not c.get('avatar'):refresh_avatar()
   self.label(header,c['name'],26,justify='center').pack(anchor='center')
   self.subscriber_label(header,c,BG).pack(anchor='center',pady=(4,0))
+  if not preview:
+   tags='   '.join(x['icon']+' '+x['name'] for x in self.creator_categories() if x['id'] in c.get('category_ids',[]))
+   if tags:self.label(header,tags,11,fg=MUTED,wraplength=700,justify='center').pack(pady=4)
   vs=[v for v in self.d['videos'] if self.creator_for(v)==c and not 0<rating(v)<=2.5]
   count=self.creator_stats(c)[0]; self.label(header,f"{count} {'video' if count==1 else 'videos'} in your library",11,fg=MUTED).pack(anchor='center',pady=(5,0))
   self.creator_rating_widget(header,self.creator_stats(c)[1],20,BG).pack(anchor='center',pady=(5,0))
