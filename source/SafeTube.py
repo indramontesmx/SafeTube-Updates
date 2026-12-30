@@ -1208,6 +1208,21 @@ class App:
   import queue
   blocked={v['youtube_id'] for v in self.d['videos'] if 0<rating(v)<=2.5} if kind=='video' and creator is None else set()
   items=[i for i in session['items'] if i['id'] not in blocked]; page=session['page']; busy=session['busy']; mode=[self.d['settings'].get('discovery_view','Wall') if kind=='video' else 'List']; index=session['index']
+  creator_sorts=('Subscribers: highest to lowest','Subscribers: lowest to highest','Channel name: A–Z','Channel name: Z–A','Search relevance')
+  selected_sort=self.d['settings'].get('creator_search_sort',creator_sorts[0])
+  sort_choice=[selected_sort if selected_sort in creator_sorts else creator_sorts[0]]
+  def sort_creators():
+   if kind!='channel':return
+   items[:]=[i for i in session['items'] if i['id'] not in blocked]
+   choice=sort_choice[0]
+   if choice in creator_sorts[:2]:
+    def count_key(item):
+     try:return (0,int(item['subscriber_count'])*(-1 if choice==creator_sorts[0] else 1))
+     except (KeyError,ValueError,TypeError):return (1,0)
+    items.sort(key=count_key)
+   elif choice in creator_sorts[2:4]:
+    items.sort(key=lambda i:i.get('title','').casefold(),reverse=choice==creator_sorts[3])
+  sort_creators()
   if toolbar is None:
    toolbar=TextureFrame(self.main,bg=BG); toolbar.pack(fill='x')
   c=MetalCanvas(self.main,bg=BG,highlightthickness=0,yscrollincrement=24); self.active_canvas=c
@@ -1326,6 +1341,16 @@ class App:
    schedule()
   if kind=='video':
    for m in ('List','Gallery','Wall'):self.btn(toolbar,m,lambda m=m:change(m)).pack(side='right',padx=2)
+  if kind=='channel':
+   sort_var=tk.StringVar(value=sort_choice[0])
+   def change_creator_sort(value):
+    sort_choice[0]=value; self.d['settings']['creator_search_sort']=value; self.save()
+    sort_creators(); state[0]=None; c.yview_moveto(0); schedule()
+   sort_menu=tk.OptionMenu(toolbar,sort_var,*creator_sorts,command=change_creator_sort)
+   sort_menu.configure(bg=PANEL,fg=FG,activebackground=SELECT,activeforeground=FG,highlightthickness=0,relief='flat',font=('Segoe UI',10))
+   sort_menu['menu'].configure(bg=PANEL,fg=FG,activebackground=SELECT,activeforeground=FG,font=('Segoe UI',10))
+   sort_menu.pack(side='right',padx=8,pady=3)
+   self.label(toolbar,'Sort by:',10,fg=MUTED).pack(side='right')
   c.configure(yscrollcommand=scrolled); c.bind('<Configure>',schedule)
   def cleanup(e):
    if pending[0] is not None:c.after_cancel(pending[0]); pending[0]=None
@@ -1342,7 +1367,7 @@ class App:
     busy[0]=False
     session['error']=error
     if not error:
-     rows,page[0]=data; seen={i['id'] for i in session['items']}; session['items'].extend(i for i in rows if i['id'] not in seen); items[:]=[i for i in session['items'] if i['id'] not in blocked]; session['loaded']=True
+     rows,page[0]=data; seen={i['id'] for i in session['items']}; session['items'].extend(i for i in rows if i['id'] not in seen); items[:]=[i for i in session['items'] if i['id'] not in blocked]; sort_creators(); session['loaded']=True
     if token==self.token:refresh()
    threading.Thread(target=work,daemon=True).start(); self.root.after(80,poll)
   status.bind('<Button-1>',lambda e:load() if session['error'] else None)
