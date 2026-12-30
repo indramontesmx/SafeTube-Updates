@@ -436,7 +436,7 @@ def channel_url(url):
  elif len(parts)>1 and parts[0] in ('channel','c','user') and parts[1]: path='/'.join(parts[:2])
  else: raise ValueError('Use a creator channel URL, not a video URL.')
  return 'https://www.youtube.com/'+path
-def fetch_creator(url):
+def fetch_creator_page(url):
  url=channel_url(url); req=urllib.request.Request(url,headers={'User-Agent':'Mozilla/5.0','Accept-Language':'en-US,en;q=0.8'})
  with urllib.request.urlopen(req,timeout=15) as r: raw=r.read(8000000).decode('utf8','replace')
  parser=ChannelMeta(); parser.feed(raw); m=parser.meta
@@ -488,6 +488,41 @@ def youtube_api(key,endpoint,**params):
  except HTTPError as e:
   raise ValueError(f'YouTube API returned HTTP {e.code}. Check your API key, API activation and quota.') from None
  except Exception:raise ValueError('Unable to connect to YouTube. Check your internet connection.') from None
+def fetch_creator(url,known_id=''):
+ url=channel_url(url); key=read_api_key(); fallback=None
+ if key:
+  try:
+   path=urllib.parse.unquote(urllib.parse.urlparse(url).path)
+   if re.fullmatch(r'UC[A-Za-z0-9_-]{22}',known_id):params={'id':known_id}
+   elif path.startswith('/@'):params={'forHandle':path[1:]}
+   elif path.startswith('/user/'):params={'forUsername':path.split('/')[-1]}
+   elif path.startswith('/channel/'):params={'id':path.split('/')[-1]}
+   else:
+    fallback=fetch_creator_page(url); params={'id':fallback['channel_id']}
+   rows=youtube_api(key,'channels',part='snippet,statistics',**params).get('items',[])
+   if rows:
+    import base64
+    row=rows[0]; sn=row['snippet']; cid=row['id']; stats=row.get('statistics',{})
+    result={'id':uid(),'name':sn['title'],'url':url,'channel_id':cid,'aliases':[url,'https://www.youtube.com/channel/'+cid],'avatar':''}
+    if not stats.get('hiddenSubscriberCount') and 'subscriberCount' in stats:result['subscriber_count']=int(stats['subscriberCount'])
+    for size in ('high','medium','default'):
+     try:
+      image_url=sn.get('thumbnails',{}).get(size,{}).get('url','')
+      parsed=urllib.parse.urlparse(image_url)
+      if parsed.scheme!='https' or parsed.hostname not in ('yt3.googleusercontent.com','yt3.ggpht.com','i.ytimg.com'):continue
+      req=urllib.request.Request(image_url,headers={'User-Agent':'Mozilla/5.0'})
+      with urllib.request.urlopen(req,timeout=12) as response:data=response.read(4000001)
+      if len(data)>4000000:continue
+      with Image.open(io.BytesIO(data)) as im:
+       buf=io.BytesIO(); ImageOps.fit(im.convert('RGB'),(128,128)).save(buf,format='PNG'); result['avatar']=base64.b64encode(buf.getvalue()).decode('ascii')
+      break
+     except Exception:continue
+    if not result['avatar']:
+     try:result['avatar']=(fallback or fetch_creator_page(url)).get('avatar','')
+     except Exception:pass
+    return result
+  except Exception:pass
+ return fallback or fetch_creator_page(url)
 def youtube_search(key,query,kind,page=None,creator=None,order="Latest"):
  from concurrent.futures import ThreadPoolExecutor
  if creator is not None:
@@ -2053,7 +2088,7 @@ class App:
    if c['id'] in self.avatar_pending:return
    self.avatar_pending.add(c['id'])
    def work():
-    try: fresh=fetch_creator(c['url']).get('avatar','')
+    try: fresh=fetch_creator(c['url'],c.get('channel_id','')).get('avatar','')
     except Exception:fresh=''
     def done():
      self.avatar_pending.discard(c['id'])
