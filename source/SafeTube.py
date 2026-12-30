@@ -1942,7 +1942,7 @@ class App:
   if not hasattr(self,'creator_hover_pool'):
    self.creator_hover_pool=ThreadPoolExecutor(max_workers=3)
    self.creator_hover_fast_pool=ThreadPoolExecutor(max_workers=2)
-   self.creator_hover_ready={}; self.creator_hover_pending={}
+   self.creator_hover_ready={}; self.creator_hover_pending={}; self.creator_hover_last={}
   ident=c['id']; ready=self.creator_hover_ready.get(ident)
   if ready and time.monotonic()-ready[0]<900:return
   if ident in self.creator_hover_pending:return
@@ -1952,14 +1952,14 @@ class App:
    rows,_=youtube_search(key,'','video',creator=dict(c),hover_sample=True)
    if not rows:raise ValueError('No public videos available.')
    random.shuffle(rows)
-   for item in rows[:3]:
+   def load(item):
     item=dict(item)
     try:
      with urllib.request.urlopen('https://i.ytimg.com/vi/'+item['id']+'/mqdefault.jpg',timeout=4) as response:raw=response.read(500000)
      with Image.open(io.BytesIO(raw)) as im:im.verify()
      item['image']=raw; return item
-    except Exception:continue
-   return dict(rows[0])
+    except Exception:return item
+   with ThreadPoolExecutor(max_workers=3) as pool:return list(pool.map(load,rows[:6]))
   self.creator_hover_pending[ident]=(self.creator_hover_fast_pool if urgent else self.creator_hover_pool).submit(work)
   def finish():
    future=self.creator_hover_pending.get(ident)
@@ -1995,9 +1995,11 @@ class App:
    if self.creator_hover_popup is not w:return
    ready=self.creator_hover_ready.get(c['id'])
    if c['id'] in self.creator_hover_pending or not ready:self.root.after(40,poll); return
-   _,item,error=ready
+   _,items,error=ready
    video.delete(status)
    if error:video.create_text(144,105,text=error,fill=MUTED,width=260,justify='center'); return
+   choices=[v for v in items if v['id']!=self.creator_hover_last.get(c['id'])] or items
+   item=random.choice(choices); self.creator_hover_last[c['id']]=item['id']
    try:
     im=ImageOps.fit(Image.open(io.BytesIO(item['image'])).convert('RGB'),(272,153)); video.photo=ImageTk.PhotoImage(im); video.create_image(8,8,image=video.photo,anchor='nw',tags='play')
    except Exception:pass
