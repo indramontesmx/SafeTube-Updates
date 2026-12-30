@@ -1775,14 +1775,22 @@ class App:
   for mode in ('All friends','Online','Pending','Blocked'):
    self.btn(filters,mode+(f' ({pending})' if mode=='Pending' and pending else ''),lambda m=mode:render(m)).pack(side='left',padx=3)
   render(getattr(self,'social_filter','All friends'))
- def render_video_shelf(self,parent,items,on_open):
-  canvas=tk.Canvas(parent,bg='#101216',height=220,highlightthickness=0)
+ def render_video_shelf(self,parent,items,on_open,title='',on_shelf=None):
+  canvas=tk.Canvas(parent,bg=BG,height=250,highlightthickness=0)
   canvas.pack(pady=(3,12))
   parent.bind('<Configure>',lambda e:canvas.configure(width=max(100,e.width//2)) if canvas.winfo_exists() else None,add='+')
   canvas.configure(width=max(100,parent.winfo_width()//2))
   items=sorted(items,key=lambda x:(x['position'],x['id']))
   photos={}
-  state={'active':-1,'popup':None,'step':9,'offset':0}
+  state={'active':-1,'popup':None,'step':9,'offset':0,'fade':None,'shade':0}
+  def fade(n=0):
+   state['shade']=max(0,255-int(n*255/10)); draw()
+   state['fade']=canvas.after(35,lambda:fade(n+1)) if n<10 else None
+  def reveal():
+   if state['fade'] is not None:canvas.after_cancel(state['fade'])
+   state['shade']=255
+   state['fade']=canvas.after(1000,fade)
+   draw()
   missing=[v['youtube_id'] for v in items if not (CACHE/(v['youtube_id']+'.jpg')).exists()]
   def fetch_missing():
    for x in missing:
@@ -1802,6 +1810,9 @@ class App:
    state['offset']=min(state['offset'],max(0,len(items)*step-w+20))
    canvas.create_line(5,211,w-5,211,fill='#45494f',width=2)
    canvas.create_line(5,213,w-5,213,fill='#191b1f')
+   if state['shade']:
+    base=canvas.winfo_rgb(BG); f=state['shade']/255; color='#%02x%02x%02x'%tuple(round(c/257*(1-f)+220*f) for c in base)
+    canvas.create_text(w//2,232,text=title,fill=color,font=('Segoe UI',12))
    for i,v in enumerate(items):
     x=10+i*step-state['offset']
     if x+step<8 or x>w-8 or i==state['active']: continue
@@ -1810,6 +1821,7 @@ class App:
     canvas.create_line(x+4,13,x+4,207,fill='#46515a')
     canvas.create_line(x+1,11,x+4,11,fill='#e0e6eb')
   def hover(event):
+   reveal()
    i=(event.x-10+state['offset'])//state['step']
    if not (0<=i<len(items) and 10<=event.y<=210):
     if state['active']!=-1: hide()
@@ -1818,17 +1830,21 @@ class App:
    hide(); state['active']=i; draw()
    v=items[i]
    popup=tk.Toplevel(canvas); popup.overrideredirect(True); popup.attributes('-topmost',True)
-   popup.configure(bg='#24272d',highlightthickness=1,highlightbackground='#727782')
+   popup.configure(bg=BG)
    state['popup']=popup
-   width=260
-   popup.pack_propagate(False)
-   if not photos.get(i): photos[i]=self.hero_thumbnail(popup,v,width,canvas_only=True)
-   photo=photos[i]
-   if photo:
-    l=tk.Label(popup,image=photo,bg='#24272d',bd=0); l.image=photo; l.pack()
-   else: tk.Label(popup,text='▶',font=('Segoe UI',32),bg='#24272d',fg='white',width=12,height=3).pack()
-   tk.Label(popup,text=v['title'],wraplength=248,justify='left',bg='#24272d',fg='white',font=('Segoe UI',11,'bold')).pack(fill='x',padx=6,pady=4)
-   tk.Label(popup,text=v.get('creator','')+'  '+v.get('duration',''),wraplength=248,bg='#24272d',fg='#bbbbbb').pack(pady=3)
+   width=300
+   local=next((x for x in self.d['videos'] if x['youtube_id']==v['youtube_id']),None)
+   tile=skin_surface(width,200,TOP,PANEL,12).copy()
+   if self.d['settings'].get('thumbnail_gloss',True):tile.alpha_composite(glass_overlay(width,200,12))
+   if not photos.get(i):photos[i]=self.hero_thumbnail(popup,v,284,canvas_only=True)
+   c=tk.Canvas(popup,width=width,height=200,bg=BG,highlightthickness=0); c.pack()
+   c.image=ImageTk.PhotoImage(tile); c.create_image(0,0,image=c.image,anchor='nw')
+   if photos[i]:c.create_image(8,6,image=photos[i],anchor='nw')
+   d=duration_label(v.get('duration'))
+   if d:c.create_text(284,160,text=d,anchor='se',fill='white',font=('Segoe UI',9))
+   c.create_text(150,169,text=v['title'][:85],width=284,fill=FG,font=('Segoe UI',9,'bold'),anchor='n',justify='center')
+   score=rating(local) if local else 0
+   c.create_text(150,193,text=(v.get('creator','')[:28]+' · '+(f'★ {score:g}' if score else 'Unrated')),fill=MUTED,font=('Segoe UI',8))
    popup.update_idletasks()
    x=max(0,min(canvas.winfo_screenwidth()-width,canvas.winfo_rootx()+10+i*state['step']-state['offset']-width//2))
    y=max(0,canvas.winfo_rooty()-popup.winfo_reqheight()-5)
@@ -1841,14 +1857,14 @@ class App:
   canvas.bind('<Motion>',hover)
   canvas.bind('<Leave>',lambda e:hide())
   canvas.bind('<MouseWheel>',scroll)
-  canvas.bind('<Button-1>',lambda e:on_open(items[state['active']]) if state['active']>=0 else None)
+  canvas.bind('<Button-1>',lambda e:(hide(),on_shelf()) if on_shelf else (on_open(items[state['active']]) if state['active']>=0 else None))
   canvas.bind('<Destroy>',lambda e:state['popup'].destroy() if state['popup'] is not None and state['popup'].winfo_exists() else None)
  def video_shelves(self,parent,owner,editable,reload):
   import accounts
   from tkinter import simpledialog
   if not self.account.online: return
   bar=TextureFrame(parent,bg=BG); bar.pack(fill='x',pady=(6,3))
-  self.label(bar,'Video Shelves',18).pack(side='left')
+
   def run(fn):
    token=self.account.access()
    return self.account.run(self.root,lambda:fn(token))
@@ -1864,7 +1880,7 @@ class App:
    if visibility not in ('friends','public','private') or len(title.strip())>80:
     messagebox.showerror('Video Shelf','Use a valid visibility and a name up to 80 characters.'); return
    change(lambda t:accounts.edit_shelf(t,shelf['id'],title.strip(),visibility) if shelf else accounts.create_shelf(t,owner,title.strip(),visibility))
-  if editable:self.btn(bar,'Create shelf',settings).pack(side='right')
+  if editable:self.btn(bar,'+',settings).pack(side='right')
   try: shelves=run(lambda t:accounts.get_shelves(t,owner))
   except Exception as exc:
    self.label(parent,str(exc),11,fg=MUTED).pack(); return
@@ -1924,17 +1940,25 @@ class App:
    self.btn(win,'Watch Now',lambda:self.watch({'url':url})).pack(pady=5)
    self.btn(win,'Save to my library',save_video).pack(pady=5)
    self.btn(win,'Close',win.destroy).pack(pady=5)
-  for shelf in shelves:
-   row=TextureFrame(parent,bg=BG); row.pack(fill='x')
-   self.label(row,shelf['title'],13).pack(side='left')
+  def shelf_page(shelf):
+   self.clear()
+   row=TextureFrame(self.main,bg=BG); row.pack(fill='x')
+   self.btn(row,'‹ Back to profile',reload).pack(side='left')
+   self.label(row,shelf['title'],20).pack(side='left',padx=12)
    if editable:
-    self.label(row,shelf['visibility'].title(),10,fg=MUTED).pack(side='left',padx=8)
-    self.btn(row,'Manage',lambda s=shelf:manage(s)).pack(side='right')
-    self.btn(row,'Edit',lambda s=shelf:settings(s)).pack(side='right',padx=3)
-    def delete(s=shelf):
-     if messagebox.askyesno('Delete shelf','Delete '+s['title']+'? Your library will be kept.',parent=self.root):change(lambda t:accounts.delete_shelf(t,s['id']))
-    self.btn(row,'Delete',delete).pack(side='right',padx=3)
-   self.render_video_shelf(parent,shelf.get('shelf_videos',[]),open_video)
+    self.btn(row,'Edit shelf',lambda:settings(shelf)).pack(side='right')
+    self.btn(row,'Manage videos',lambda:manage(shelf)).pack(side='right')
+    def delete():
+     if messagebox.askyesno('Delete shelf','Delete '+shelf['title']+'? Your library will be kept.',parent=self.root):change(lambda t:accounts.delete_shelf(t,shelf['id']))
+    self.btn(row,'Delete shelf',delete).pack(side='right')
+   body=self.scroll()
+   self.render_video_shelf(body,shelf.get('shelf_videos',[]),open_video,shelf['title'])
+   for v in sorted(shelf.get('shelf_videos',[]),key=lambda x:(x['position'],x['id'])):
+    line=TextureFrame(body,bg=PANEL); line.pack(fill='x',pady=3,padx=20)
+    self.btn(line,v['title'],lambda v=v:open_video(v)).pack(side='left')
+  for shelf in shelves:
+   self.render_video_shelf(parent,shelf.get('shelf_videos',[]),open_video,shelf['title'],lambda s=shelf:shelf_page(s))
+
  def profile_page(self):
   self.clear()
   toolbar=TextureFrame(self.main,bg=BG); toolbar.pack(fill='x')
