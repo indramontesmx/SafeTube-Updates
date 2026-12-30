@@ -3582,6 +3582,22 @@ class App:
   w=tk.Toplevel(self.root); w.title('Edit Review' if e else 'Review'); w.configure(bg=BG); w.transient(self.root); w.overrideredirect(True)
   panel=tk.Frame(w,bg=BG,padx=22,pady=16); panel.pack(fill='both',expand=True)
   heading=tk.Frame(panel,bg=BG); heading.pack(pady=(0,10)); heading.icon=nav_icon('Review',FG); tk.Label(heading,image=heading.icon,bg=BG).pack(side='left',padx=8); self.label(heading,'Edit Review' if e else 'Review',18).pack(side='left')
+  def paint_favourite():
+   heart=Image.new('RGBA',(144,144)); hd=ImageDraw.Draw(heart); points=[]
+   for i in range(181):
+    t=2*math.pi*i/180; points.append((72+3.65*16*math.sin(t)**3,65-3.65*(13*math.cos(t)-5*math.cos(2*t)-2*math.cos(3*t)-math.cos(4*t))))
+   if v.get('fav'):hd.polygon(points,fill='#d94e70')
+   else:hd.line(points,fill='#d94e70',width=9,joint='curve')
+   favourite.image=ImageTk.PhotoImage(heart.resize((32,32),Image.Resampling.LANCZOS)); favourite.configure(image=favourite.image)
+  def toggle_favourite():
+   v['fav']=not v.get('fav')
+   if v['fav']:v.pop('rental_until',None)
+   self.save(); paint_favourite()
+  favourite=tk.Button(panel,bg=BG,activebackground=BG,bd=0,highlightthickness=0,cursor='hand2',command=toggle_favourite)
+  favourite.place(x=0,y=0,anchor='nw'); paint_favourite()
+  def cancel_review():
+   w.destroy(); self.video(v)
+  w.protocol('WM_DELETE_WINDOW',cancel_review); w.bind('<Escape>',lambda event:cancel_review())
   self.label(panel,'Current overall rating',10,fg=MUTED).pack(); self.rating_widget(panel,rating(v),16).pack(pady=(0,12)); self.label(panel,'Your rating',12).pack()
   r=tk.StringVar(value=('S+' if e['rating']>5 else f"{e['rating']:g}") if e else '')
   stars=tk.Canvas(panel,width=320,height=80,bg=BG,highlightthickness=0,cursor='hand2',takefocus=True); stars.pack(pady=4)
@@ -3673,7 +3689,7 @@ class App:
    # A saved rating starts a fresh Home cooldown, independent of exposure count.
    self.d.setdefault('home_exposures',{})[v['id']]={'count':0,'until':time.time()+86400*int(self.d['settings'].get('home_cooldown_days',30))}
    self.save(); w.destroy(); self.video(v)
-  actions=tk.Frame(panel,bg=BG); actions.pack(fill='x',pady=(14,0)); self.btn(actions,'Cancel',w.destroy).pack(side='left'); self.btn(actions,'✓  Save Rating',save).pack(side='right'); w.update_idletasks(); w.minsize(w.winfo_reqwidth(),w.winfo_reqheight()); w.geometry('+%d+%d'%(max(0,self.root.winfo_rootx()+(self.root.winfo_width()-w.winfo_reqwidth())//2),max(0,self.root.winfo_rooty()+(self.root.winfo_height()-w.winfo_reqheight())//2)))
+  actions=tk.Frame(panel,bg=BG); actions.pack(fill='x',pady=(14,0)); self.btn(actions,'Cancel',cancel_review).pack(side='left'); self.btn(actions,'✓  Save Rating',save).pack(side='right'); w.update_idletasks(); w.minsize(w.winfo_reqwidth(),w.winfo_reqheight()); w.geometry('+%d+%d'%(max(0,self.root.winfo_rootx()+(self.root.winfo_width()-w.winfo_reqwidth())//2),max(0,self.root.winfo_rooty()+(self.root.winfo_height()-w.winfo_reqheight())//2)))
   self.rounded_dialog(w,self.root); self.dialog_drag(heading,w); w.grab_set()
  def quotes(self):
   self.btn(self.main,'Add quote',lambda:self.edit_quote()).pack(anchor='w'); f=self.scroll()
