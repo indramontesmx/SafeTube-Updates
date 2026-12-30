@@ -3289,23 +3289,36 @@ class App:
   def change():
    st['auto_updates']=enabled.get(); self.save()
   tk.Checkbutton(panel,text='Automatically download and install updates',variable=enabled,command=change,bg=BG,fg=FG,selectcolor=PANEL,activebackground=BG,activeforeground=FG).pack(anchor='w')
+  prereleases=tk.BooleanVar(value=st.get('include_prereleases',False))
+  def channel_change():
+   st['include_prereleases']=prereleases.get()
+   if prereleases.get():st['auto_updates']=False; enabled.set(False)
+   st.pop('dismissed_update_version',None); self.save(); self.dismiss_update_notice(); self.update_offer=None
+   def check():
+    if self.update_busy:self.root.after(500,check)
+    else:self.check_updates(True)
+   check()
+  tk.Checkbutton(panel,text='Include experimental prereleases (ask before installing)',variable=prereleases,command=channel_change,bg=BG,fg=FG,selectcolor=PANEL,activebackground=BG,activeforeground=FG).pack(anchor='w')
   self.btn(panel,'Show automatic updates welcome message',lambda:self.update_prompt(enabled)).pack(anchor='w',pady=5)
  def update_startup(self):
   if not self.d['settings'].get('hide_update_prompt',False): self.update_prompt()
   else: self.check_updates(True)
   self.root.after(300000,self.background_update_check)
  def background_update_check(self):
-  if not self.update_busy and not getattr(self,'update_notice',None): self.check_updates(True)
+  if not self.update_busy:self.check_updates(True)
   self.root.after(300000,self.background_update_check)
  def dismiss_update_notice(self):
   b=getattr(self,'update_notice',None)
   if b is not None: b.destroy(); self.update_notice=None
  def show_update_notice(self,m):
   if self.d['settings'].get('dismissed_update_version')==m['version']:return
-  if getattr(self,'update_notice',None) is not None:return
+  if getattr(self,'update_notice',None) is not None:
+   if getattr(self,'notice_version',None)==m['version']:return
+   self.dismiss_update_notice()
+  self.notice_version=m['version']
   b=tk.Frame(self.root,bg=PANEL,highlightthickness=1,highlightbackground=EDGE,padx=24,pady=12); self.update_notice=b
   self.label(b,'New update available!',16,bg=PANEL).pack()
-  self.label(b,'SafeTube '+m['version']+' is now available. Would you like to update now?',11,bg=PANEL,wraplength=420,justify='center').pack(pady=8)
+  self.label(b,'SafeTube '+m['version']+(' (experimental prerelease)' if m.get('prerelease') else '')+' is now available. Would you like to update now?',11,bg=PANEL,wraplength=420,justify='center').pack(pady=8)
   buttons=tk.Frame(b,bg=PANEL); buttons.pack()
   def no():
    self.d['settings']['dismissed_update_version']=m['version']; self.save(); self.dismiss_update_notice()
@@ -3378,7 +3391,9 @@ class App:
      if tuple(map(int,m['version'].split('.')))<=tuple(map(int,VERSION.split('.'))):self.update_message('You’re up to date! SafeTube '+VERSION+' is the latest version.')
      else:
       self.update_offer=m; self.update_message('Version '+m['version']+' is available.\n'+str(m.get('notes','')))
-      if automatic and self.d['settings'].get('auto_updates',False):self.install_update()
+      if m.get('prerelease') and not self.d['settings'].get('include_prereleases',False):
+       self.update_offer=None; self.dismiss_update_notice(); continue
+      if automatic and self.d['settings'].get('auto_updates',False) and not self.d['settings'].get('include_prereleases',False):self.install_update()
       else:self.show_update_notice(m)
     elif kind=='downloaded':self.apply_update(value)
   except queue.Empty:pass
