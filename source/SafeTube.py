@@ -1825,11 +1825,14 @@ class App:
   bg=PANEL if bg is None else bg
   photo=self.creator_photo(c,size,bg); l=tk.Label(p,image=photo,bg=bg,bd=0); l.image=photo; return l
  def creator_categories(self):
-  return self.d.setdefault('creator_categories',[{'id':k,'name':n,'icon':i} for k,n,i in (
+  categories=self.d.setdefault('creator_categories',[{'id':k,'name':n,'icon':i} for k,n,i in (
    ('comedy','Comedy','😂'),('food','Food','🍴'),('sports','Sports','⚽'),('spirituality','Spirituality','☀'),('education','Education','🎓'),('art','Art','🎨'),('news','News','📰'),('music','Music','♫'),('gaming','Gaming','🎮'),('science','Science','🔬'),('technology','Technology','💻'),('fitness','Fitness','💪'),('film','Film','🎬'),('travel','Travel','✈'),('nature','Nature','🌿'),('history','History','🏛'))])
+  for k,n,i in (('kids','Kids','👶'),('entertainment','Entertainment','🍿')):
+   if not any(x['id']==k or x['name'].casefold()==n.casefold() for x in categories):categories.append({'id':k,'name':n,'icon':i})
+  return categories
  def edit_creator_categories(self,c):
   win=tk.Toplevel(self.root); win.title('Creator categories'); win.configure(bg=BG); win.transient(self.root)
-  w,h=520,590; win.geometry(f'{w}x{h}+{self.root.winfo_rootx()+max(0,(self.root.winfo_width()-w)//2)}+{self.root.winfo_rooty()+max(0,(self.root.winfo_height()-h)//2)}'); win.grab_set()
+  w,h=520,640; win.geometry(f'{w}x{h}+{self.root.winfo_rootx()+max(0,(self.root.winfo_width()-w)//2)}+{self.root.winfo_rooty()+max(0,(self.root.winfo_height()-h)//2)}'); win.grab_set()
   self.label(win,'Categories for '+c['name'],16).pack(pady=10)
   area=tk.Frame(win,bg=BG); area.pack(fill='both',expand=True,padx=14)
   canvas=tk.Canvas(area,bg=BG,highlightthickness=0); sb=tk.Scrollbar(area,command=canvas.yview); sb.pack(side='right',fill='y'); canvas.pack(side='left',fill='both',expand=True); canvas.configure(yscrollcommand=sb.set)
@@ -1849,7 +1852,7 @@ class App:
    body.columnconfigure(0,weight=1); body.columnconfigure(1,weight=1)
   redraw()
   self.label(win,'Create a custom category',12).pack(pady=(10,4))
-  icons='😂 🍴 ⚽ ☀ 🎓 🎨 📰 ♫ 🎮 🔬 💻 💪 🎬 ✈ 🌿 🏛 ★ ♥ 📚 🐾 🚗 🔧 🏠 💡 🎭 🎸 🎤 🧘 🌎 🧠 💰 📷 🎯 🍎 ☕ 🏆 ⚙ ✎'.split()
+  icons='😂 🍴 ⚽ ☀ 🎓 🎨 📰 ♫ 🎮 🔬 💻 💪 🎬 ✈ 🌿 🏛 ★ ♥ 📚 🐾 🚗 🔧 🏠 💡 🎭 🎸 🎤 🧘 🌎 🧠 💰 📷 🎯 🍎 ☕ 🏆 ⚙ ✎ 👶 🍿'.split()
   icon=tk.StringVar(value=icons[0]); palette=tk.Frame(win,bg=BG); palette.pack(padx=10)
   for i,symbol in enumerate(icons):
    tk.Radiobutton(palette,text=symbol,variable=icon,value=symbol,indicatoron=False,bg=PANEL,fg=FG,selectcolor=SELECT,activebackground=HOVER,activeforeground=FG,width=3,font=('Segoe UI Emoji',12)).grid(row=i//10,column=i%10,padx=1,pady=1)
