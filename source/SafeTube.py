@@ -454,8 +454,7 @@ def fetch_creator(url):
       if not chunk:break
       data.extend(chunk)
       if len(data)>4000000:raise ValueError('Update too large')
-      if total:self.update_queue.put(('progress',min(1,len(data)/total)))
-     data=bytes(data)
+      data=bytes(data)
    import base64
    with Image.open(io.BytesIO(data)) as im:
     im=ImageOps.fit(im.convert('RGB'),(128,128)); b=io.BytesIO(); im.save(b,format='PNG'); result['avatar']=base64.b64encode(b.getvalue()).decode('ascii')
@@ -2025,7 +2024,25 @@ class App:
   self.btn(toolbar,'Remove creator',lambda:self.remove_creator(c)).pack(side='right')
   self.btn(toolbar,'Edit creator',lambda:self.edit_creator(c)).pack(side='right',padx=5)
   header=TextureFrame(self.main,bg=BG); header.pack(fill='x',pady=(20,20))
-  self.creator_avatar(header,c,136,BG).pack(anchor='center',pady=(0,10))
+  avatar_label=self.creator_avatar(header,c,136,BG); avatar_label.pack(anchor='center',pady=(0,10))
+  def refresh_avatar():
+   if getattr(self,'avatar_pending',None) is None:self.avatar_pending=set()
+   if c['id'] in self.avatar_pending:return
+   self.avatar_pending.add(c['id'])
+   def work():
+    try: fresh=fetch_creator(c['url']).get('avatar','')
+    except Exception:fresh=''
+    def done():
+     self.avatar_pending.discard(c['id'])
+     if fresh and c in self.d.get('creators',[]):
+      c['avatar']=fresh; self.save()
+      if avatar_label.winfo_exists():
+       avatar_label.image=self.creator_photo(c,136,BG); avatar_label.configure(image=avatar_label.image)
+    try:self.root.after(0,done)
+    except (RuntimeError,tk.TclError):pass
+   threading.Thread(target=work,daemon=True).start()
+  avatar_label.bind('<Button-1>',lambda e:refresh_avatar()); avatar_label.configure(cursor='hand2')
+  if not c.get('avatar'):refresh_avatar()
   self.label(header,c['name'],26,justify='center').pack(anchor='center')
   self.subscriber_label(header,c,BG).pack(anchor='center',pady=(4,0))
   vs=[v for v in self.d['videos'] if self.creator_for(v)==c and not 0<rating(v)<=2.5]
