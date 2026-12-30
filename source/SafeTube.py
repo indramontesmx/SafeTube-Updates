@@ -224,6 +224,8 @@ def nav_icon(name,color):
   ellipse(3,3,21,21); line((15,8),(13,14),(8,16),(10,10),(15,8))
  elif name=='Library':
   rect(2,4,22,20); line((10,8),(16,12),(10,16),(10,8))
+ elif name=='Mehlist':
+  ellipse(3,3,21,21); line((8,9),(8,10)); line((16,9),(16,10)); line((8,15),(16,15))
  elif name=='Blacklist':
   ellipse(3,3,21,21); line((6,6),(18,18))
  elif name=='Favourites': line((12,21),(3,12),(2,7),(5,4),(9,4),(12,8),(15,4),(19,4),(22,7),(21,12),(12,21))
@@ -708,7 +710,7 @@ class App:
   self.nav_list=TextureFrame(self.nav_canvas,bg=PANEL); self.nav_window=self.nav_canvas.create_window(0,0,window=self.nav_list,anchor='nw')
   self.nav_list.bind('<Configure>',lambda e:self.nav_canvas.configure(scrollregion=self.nav_canvas.bbox('all')),add='+')
   self.nav_canvas.bind('<Configure>',lambda e:self.nav_canvas.itemconfigure(self.nav_window,width=e.width),add='+')
-  for name in ['Home','Discover','Library','Blacklist','Favourites','Creators','Friends','Top rated','Unrated','Watch later','Rented videos','Recently added','Recently opened','Playlists','Quotes','Personal notes','Skins','Updates']:
+  for name in ['Home','Discover','Library','Blacklist','Mehlist','Favourites','Creators','Friends','Top rated','Unrated','Watch later','Rented videos','Recently added','Recently opened','Playlists','Quotes','Personal notes','Skins','Updates']:
    button=self.btn(self.nav_list,name,lambda n=name:self.show(n)); button.configure(font=self.sidebar_font(),anchor='w',compound='left',width=208,padx=12,pady=3 if self.compact_display else 7); button.pack(fill='x',padx=6,pady=2); self.nav_buttons[name]=button
   self.nav_edit=False; self.nav_drag=None
   self.nav_toggle=self.icon_btn(self.nav,'Reorder tabs',self.toggle_nav_edit,'Reorder sidebar tabs'); self.nav_toggle.pack(side='bottom',anchor='w',padx=6,pady=5)
@@ -857,7 +859,7 @@ class App:
   if not st.get('redemption_enabled',True) or t-self.d.get('redemption_last',0)<86400*int(st.get('redemption_days',1)):return
   focus=self.root.focus_get()
   if not self.home_revealed or not focus or focus.winfo_toplevel()!=self.root or self.root.grab_current() or isinstance(focus,(tk.Entry,ttk.Entry,tk.Text)) or self.spotlight is not None:return
-  candidates=[v for v in self.d['videos'] if 0<rating(v)<=2.5]
+  candidates=[v for v in self.d['videos'] if not v.get('meh') and 0<rating(v)<=2.5]
   if not candidates:return
   seen=self.d.setdefault('redemption_seen',[]); available=[v for v in candidates if v['id'] not in seen]
   if not available:seen.clear(); available=candidates
@@ -870,7 +872,7 @@ class App:
   def visit(event=None):
    self.dismiss_spotlight()
    item=next((x for x in self.d['videos'] if x['id']==v['id']),None)
-   if item and 0<rating(item)<=2.5:self.view='Blacklist'; self.video(item)
+   if item and not item.get('meh') and 0<rating(item)<=2.5:self.view='Blacklist'; self.video(item)
   self.thumb(bubble,v,260,visit)
   name=self.label(bubble,v['title'],12,bg=PANEL,wraplength=260,justify='center'); name.pack(pady=5)
   creator=self.creator_for(v)
@@ -1240,7 +1242,7 @@ class App:
    status.configure(text=''); spinner.place(relx=.5,rely=.5,anchor='center')
    if not spinning[0]:spinning[0]=True; spin()
   import queue
-  blocked={v['youtube_id'] for v in self.d['videos'] if 0<rating(v)<=2.5} if kind=='video' and creator is None else set()
+  blocked={v['youtube_id'] for v in self.d['videos'] if v.get('meh') or (creator is None and 0<rating(v)<=2.5)} if kind=='video' else set()
   items=[i for i in session['items'] if i['id'] not in blocked]; page=session['page']; busy=session['busy']; mode=[self.d['settings'].get('discovery_view','Wall') if kind=='video' else 'List']; index=session['index']
   creator_sorts=('Subscribers: highest to lowest','Subscribers: lowest to highest','Channel name: A–Z','Channel name: Z–A','Search relevance')
   selected_sort=self.d['settings'].get('creator_search_sort_v3',creator_sorts[0])
@@ -1518,8 +1520,8 @@ class App:
    self.discovery_search(self.discovery_sessions[self.search_mode]['query'],restore=True); return
   self.clear(); self.view=name; self.home_rotation_active=False
   for n,b in self.nav_buttons.items(): b.configure(bg=SELECT if n==name else PANEL)
-  if name in ('Library','Blacklist'):
-   sort_key='blacklist_sort' if name=='Blacklist' else 'all_videos_sort'
+  if name in ('Library','Blacklist','Mehlist'):
+   sort_key={'Blacklist':'blacklist_sort','Mehlist':'mehlist_sort'}.get(name,'all_videos_sort')
    heading=TextureFrame(self.main,bg=BG); heading.pack(fill='x')
    self.label(heading,name,22).pack(side='left')
    current=self.d['settings'].get(sort_key,SORT_OPTIONS[0]); current=current if current in SORT_OPTIONS else SORT_OPTIONS[0]
@@ -1547,7 +1549,7 @@ class App:
   if name=='Home': self.home_page(); return
   if name=='Discover': self.search_bar(name)
   if name=='Discover' and self.search_mode!='SafeTube Search': return
-  vs=[v for v in self.d['videos'] if (0<rating(v)<=2.5)==(name=='Blacklist')]; lookup={v['id']:v for v in vs}; st=self.d['settings']; count=st['cols']*st['rows']
+  vs=[v for v in self.d['videos'] if (bool(v.get('meh')) if name=='Mehlist' else not v.get('meh') and (0<rating(v)<=2.5)==(name=='Blacklist'))]; lookup={v['id']:v for v in vs}; st=self.d['settings']; count=st['cols']*st['rows']
   if name=='Discover':
    if set(self.d['cycle'])!={v['id'] for v in self.d['videos']}: self.d['cycle']=[v['id'] for v in self.d['videos']]; random.shuffle(self.d['cycle']); self.d['page']=0; self.save()
    self.d['page']=0; vs=[lookup[i] for i in self.d['cycle'] if i in lookup]
@@ -1576,7 +1578,7 @@ class App:
   elif name=='Recently added': vs=sorted(vs,key=lambda v:v['created'],reverse=True)
   elif name=='Recently opened': vs=sorted([v for v in vs if v.get('opened')],key=lambda v:v['opened'],reverse=True)
   elif name=='Personal notes': vs=[v for v in vs if v.get('entries')]
-  elif name in ('Library','Blacklist'): vs=sort_library(vs,st.get(sort_key,SORT_OPTIONS[0]))
+  elif name in ('Library','Blacklist','Mehlist'): vs=sort_library(vs,st.get(sort_key,SORT_OPTIONS[0]))
   elif name.startswith('Playlist: '): vs=[lookup[i] for i in next((p['videos'] for p in self.d['playlists'] if p['name']==name[10:]),[]) if i in lookup]
   if True:  # Keep the motto visible even with an empty quote library.
    self.quote_label=self.label(self.main,'',11,fg=MUTED,wraplength=800); self.quote_label.configure(height=3); self.quote_label.pack(pady=5)
@@ -1601,7 +1603,7 @@ class App:
   rows=tk.Frame(c,bg=PANEL); win=c.create_window(0,0,window=rows,anchor='nw'); rows.bind('<Configure>',lambda e:c.configure(scrollregion=c.bbox('all'))); c.bind('<Configure>',lambda e:c.itemconfigure(win,width=e.width))
   ranked=[]
   for v in self.d['videos']:
-   if 0<rating(v)<=2.5:continue
+   if v.get('meh') or 0<rating(v)<=2.5:continue
    scores=[]
    for e in v.get('entries',[]):
     try:
@@ -1992,7 +1994,7 @@ class App:
   self.label(panel,self.creator_count_text(count),10,bg=PANEL,fg=MUTED).pack(pady=3)
   self.creator_rating_widget(panel,score,16,PANEL).pack()
   library_mode=self.d['settings'].get('creator_hover_source','youtube')=='library'
-  saved=[v for v in self.d['videos'] if self.creator_for(v)==c] if library_mode else []
+  saved=[v for v in self.d['videos'] if self.creator_for(v)==c and not v.get('meh') and not 0<rating(v)<=2.5] if library_mode else []
   video=None
   if not library_mode or saved:
    video=MetalCanvas(panel,bg=PANEL,width=288,height=224,highlightthickness=0); video.pack(pady=(8,0))
@@ -2046,6 +2048,8 @@ class App:
     ready=self.creator_hover_ready.get(c['id'])
     if c['id'] in self.creator_hover_pending or not ready:self.root.after(40,poll); return
     _,items,error=ready
+    blocked={v.get('youtube_id') for v in self.d['videos'] if v.get('meh')}
+    items=[v for v in (items or []) if v['id'] not in blocked]
     if error or not items:
      video.delete(status); video.create_text(144,105,text=error or 'No public videos available.',fill=MUTED,width=260,justify='center'); return
     choices=[v for v in items if v['id']!=self.creator_hover_last.get(c['id'])] or items
@@ -2472,7 +2476,7 @@ class App:
   if not preview:
    tags='   '.join(x['icon']+' '+x['name'] for x in self.creator_categories() if x['id'] in c.get('category_ids',[]))
    if tags:self.label(header,tags,11,fg=MUTED,wraplength=700,justify='center').pack(pady=4)
-  vs=[v for v in self.d['videos'] if self.creator_for(v)==c and not 0<rating(v)<=2.5]
+  vs=[v for v in self.d['videos'] if self.creator_for(v)==c and not v.get('meh') and not 0<rating(v)<=2.5]
   count=self.creator_stats(c)[0]; self.label(header,f"{count} {'video' if count==1 else 'videos'} in your library",11,fg=MUTED).pack(anchor='center',pady=(5,0))
   self.creator_rating_widget(header,self.creator_stats(c)[1],20,BG).pack(anchor='center',pady=(5,0))
   switches=TextureFrame(self.main,bg=BG); switches.pack(fill='x')
@@ -2812,8 +2816,8 @@ class App:
     c.after_cancel(pending[0]); pending[0]=None
   c.configure(yscrollcommand=scrolled); c.bind('<Configure>',schedule); c.bind('<Destroy>',cleanup); schedule()
  def virtual_grid(self,vs,st,toolbar=None):
-  allow_list=self.view.startswith('Creator: ') or self.view in ('Discover','Library','Blacklist','Favourites')
-  view_key={'Discover':'home_view','Library':'all_videos_view','Blacklist':'blacklist_view','Favourites':'favourites_view'}.get(self.view,'library_view')
+  allow_list=self.view.startswith('Creator: ') or self.view in ('Discover','Library','Blacklist','Mehlist','Favourites')
+  view_key={'Discover':'home_view','Library':'all_videos_view','Blacklist':'blacklist_view','Mehlist':'mehlist_view','Favourites':'favourites_view'}.get(self.view,'library_view')
   if self.view.startswith('Creator: '):view_key='creator_library_view'
   mode=st.get(view_key,'Wall')
   if mode not in ('Wall','Gallery','List') or (mode=='List' and not allow_list):mode='Wall'
@@ -3066,6 +3070,11 @@ class App:
   except Exception:
    if canvas_only:return None
    self.label(p,'Thumbnail unavailable',16,fg=MUTED).pack(pady=40)
+ def toggle_meh(self,v):
+  if v.get('meh'):v.pop('meh',None)
+  else:
+   v['meh']=True; v.pop('rental_until',None)
+  self.save(); self.dismiss_spotlight(); self.creator_hover_close(); self.view='Mehlist' if v.get('meh') else 'Library'; self.video(v)
  def watch_button(self,p,v,preview=False,add_action=None):
   row=tk.Frame(p,bg=BG); row.pack(pady=2)
   if not preview:
@@ -3087,6 +3096,7 @@ class App:
   photo=ImageTk.PhotoImage(im); btn=tk.Button(row,image=photo,text='▶   Watch Now',compound='center',font=('Segoe UI',16,'bold'),fg='white',activeforeground='white',bg=BG,activebackground=BG,bd=0,highlightthickness=0,cursor='hand2',command=lambda:self.watch(v,preview)); btn.image=photo; btn.pack(side='left')
   if not preview:
    journal=self.icon_btn(row,'Review',lambda:self.entry(v)); journal.configure(width=44,height=44,padx=4,pady=4,highlightthickness=1,highlightbackground=EDGE); journal.pack(side='left',padx=4)
+   meh=self.icon_btn(row,'Mehlist',lambda:self.toggle_meh(v),tooltip='Remove from Mehlist' if v.get('meh') else 'Add to Mehlist'); meh.configure(width=44,height=44,padx=4,pady=4,highlightthickness=1,highlightbackground=GOLD if v.get('meh') else EDGE); meh.pack(side='left',padx=4)
   if preview:
    normal=Image.new('RGBA',(w+24,h+24)); normal.alpha_composite(im,(12,12)); btn.image=ImageTk.PhotoImage(normal); btn.configure(image=btn.image,state='disabled',disabledforeground='#aaaaaa',cursor='arrow',command=lambda:None)
    return
@@ -3341,6 +3351,7 @@ class App:
    if stats:textline(stats,11,MUTED)
    if preview is None:
     stars(rating(v),28,BG)
+    if v.get('meh'):textline('Mehlisted · Excluded from recommendations',11,MUTED)
     if 'rental_until' in v:
      textline(f'Rented · {self.rental_days(v)} days left',11,GOLD)
      row([('Keep permanently',lambda:self.keep_rental(v))])
@@ -3649,7 +3660,7 @@ class App:
    frame=tk.Frame(parent,bg=BG); frame.pack(fill='both',expand=True); box=tk.Listbox(frame,bg=PANEL,fg=FG,selectbackground=SELECT,selectforeground=FG,relief='flat',highlightthickness=0,font=('Segoe UI',11),exportselection=False,width=30); bar=DarkScrollbar(frame,command=box.yview); bar.pack(side='right',fill='y'); box.configure(yscrollcommand=bar.set); box.pack(fill='both',expand=True); return box
   available=listing(left); chosen=listing(right); ids=[]
   def refresh(*args):
-   ids[:]=[v['id'] for v in sorted(lookup.values(),key=lambda v:v['title'].casefold()) if v['id'] not in order and not 0<rating(v)<=2.5 and query.get().casefold() in v['title'].casefold()]; available.delete(0,'end'); chosen.delete(0,'end')
+   ids[:]=[v['id'] for v in sorted(lookup.values(),key=lambda v:v['title'].casefold()) if v['id'] not in order and not v.get('meh') and not 0<rating(v)<=2.5 and query.get().casefold() in v['title'].casefold()]; available.delete(0,'end'); chosen.delete(0,'end')
    for i in ids:available.insert('end',lookup[i]['title'])
    for n,i in enumerate(order,1):chosen.insert('end',f'{n:02d}   {lookup[i]["title"]}')
   def add(event=None):
