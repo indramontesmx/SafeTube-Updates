@@ -577,12 +577,15 @@ def youtube_search(key,query,kind,page=None,creator=None,order="Latest"):
   if not re.fullmatch(r'[A-Za-z0-9_-]{11}' if kind=='video' else r'UC[A-Za-z0-9_-]{22}',ident):continue
   rows.append({'id':ident,'title':html.unescape(sn.get('title','')),'channel':html.unescape(sn.get('channelTitle','')),'channel_id':sn.get('channelId',''),'description':html.unescape(sn.get('description','')),'duration':'','thumbnails':sn.get('thumbnails',{})})
  if rows:
-  details=youtube_api(key,'videos' if kind=='video' else 'channels',part='snippet,contentDetails,statistics' if kind=='video' else 'snippet',id=','.join(x['id'] for x in rows))
+  details=youtube_api(key,'videos' if kind=='video' else 'channels',part='snippet,contentDetails,statistics' if kind=='video' else 'snippet,statistics',id=','.join(x['id'] for x in rows))
   lookup={x['id']:x for x in details.get('items',[])}
   for row in rows:
    detail=lookup.get(row['id'],{}); row['duration']=detail.get('contentDetails',{}).get('duration',''); row['thumbnails']=detail.get('snippet',{}).get('thumbnails') or row['thumbnails']
    if kind=='video':
     row['view_count']=detail.get('statistics',{}).get('viewCount'); row['upload_date']=detail.get('snippet',{}).get('publishedAt','')
+   if kind=='channel':
+    stats=detail.get('statistics',{})
+    if not stats.get('hiddenSubscriberCount'):row['subscriber_count']=stats.get('subscriberCount')
    if kind=='video' and 'description' in detail.get('snippet',{}):
     row['description']=detail['snippet']['description']; row['description_complete']=True
  def image(row):
@@ -1266,7 +1269,7 @@ class App:
    title='\n'.join(lines)
    c.create_text(tx,ty,text=title,width=max(40,w-iw-120 if layout=='List' else w-16),anchor='nw',fill=FG,font=('Segoe UI',11,'bold'),tags=tag)
    if not side:
-    c.create_text(tx,y+h-39 if layout=='List' else y+h-66,text=self.discovery_creator_name(item) if kind=='video' else 'YouTube creator',width=max(40,w-iw-120 if layout=='List' else w-16),anchor='nw',fill=MUTED,font=('Segoe UI',10),tags=tag)
+    c.create_text(tx,y+h-39 if layout=='List' else y+h-66,text=self.discovery_creator_name(item) if kind=='video' else (subscriber_text(item['subscriber_count']) if item.get('subscriber_count') is not None else 'YouTube creator'),width=max(40,w-iw-120 if layout=='List' else w-16),anchor='nw',fill=MUTED,font=('Segoe UI',10),tags=tag)
     if kind=='video':
      c.create_text(tx,y+h-20 if layout=='List' else y+h-46,text=discovery_stats(item),width=max(40,w-iw-120 if layout=='List' else w-16),anchor='nw',fill=MUTED,font=('Segoe UI',10),tags=tag)
      c.tag_bind(tag,'<Button-1>',lambda e,i=item:self.discovery_preview(i))
