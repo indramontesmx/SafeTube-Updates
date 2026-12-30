@@ -1826,8 +1826,10 @@ class App:
   photo=self.creator_photo(c,size,bg); l=tk.Label(p,image=photo,bg=bg,bd=0); l.image=photo; return l
  def creator_categories(self):
   categories=self.d.setdefault('creator_categories',[{'id':k,'name':n,'icon':i} for k,n,i in (
-   ('comedy','Comedy','😂'),('food','Food','🍴'),('sports','Sports','⚽'),('spirituality','Spirituality','☀'),('education','Education','🎓'),('art','Art','🎨'),('news','News','📰'),('music','Music','♫'),('gaming','Gaming','🎮'),('science','Science','🔬'),('technology','Technology','💻'),('fitness','Fitness','💪'),('film','Film','🎬'),('travel','Travel','✈'),('nature','Nature','🌿'),('history','History','🏛'))])
-  for k,n,i in (('kids','Kids','👶'),('entertainment','Entertainment','🍿'),('documentary','Documentary','📹'),('pranks','Pranks','🤡'),('vlog','Vlog','🎥')):
+   ('comedy','Comedy','😂'),('food','Food','🍴'),('sports','Sports','⚽'),('spirituality','Spirituality','☀'),('education','Education','🎓'),('art','Art','🎨'),('news','News','📰'),('music','Music','♫'),('gaming','Gaming','🎮'),('science','Science','🔬'),('technology','Technology','💻'),('fitness','Health & Fitness','💪'),('film','Film','🎬'),('travel','Travel','✈'),('nature','Nature','🌿'),('history','History','🏛'))])
+  for category in categories:
+   if category['id']=='fitness':category['name']='Health & Fitness'
+  for k,n,i in (('kids','Kids','👶'),('entertainment','Entertainment','🍿'),('documentary','Documentary','📹'),('pranks','Pranks','🤡'),('vlog','Vlog','🎥'),('mental_health','Mental Health','🧠')):
    if not any(x['id']==k or x['name'].casefold()==n.casefold() for x in categories):categories.append({'id':k,'name':n,'icon':i})
   return categories
  def edit_creator_categories(self,c):
