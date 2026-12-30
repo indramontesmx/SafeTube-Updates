@@ -1235,6 +1235,7 @@ class App:
     if kind=='video':
      c.create_text(tx,y+h-20 if layout=='List' else y+h-46,text=discovery_stats(item),width=max(40,w-iw-120 if layout=='List' else w-16),anchor='nw',fill=MUTED,font=('Segoe UI',10),tags=tag)
      c.tag_bind(tag,'<Button-1>',lambda e,i=item:self.discovery_preview(i))
+    else:c.tag_bind(tag,'<Button-1>',lambda e,i=item:self.discovery_channel_preview(i))
     added=self.discovery_added(item,kind); at=tag+'add'; button_id=c.create_text(x+w-12,y+h/2 if layout=='List' else y+h-14,text='✓ Added' if added else '+ Add',anchor='e',fill=LINK if added else BLUE,font=('Segoe UI',11,'bold'),tags=at)
     def add_enter(e):
      enter(e); c.itemconfigure(button_id,fill=LINK if self.discovery_added(item,kind) else mix(LINK,FG,.55))
@@ -1318,6 +1319,21 @@ class App:
    if busy[0]:self.root.after(100,refresh)
   if not session['loaded'] and not busy[0] and not session['error']:load()
   else:refresh()
+ def discovery_channel_preview(self,item):
+  url='https://www.youtube.com/channel/'+item['id']
+  saved=next((c for c in self.d.get('creators',[]) if c.get('channel_id')==item['id'] or url.lower() in [a.rstrip('/').lower() for a in c.get('aliases',[])+[c.get('url','')]]),None)
+  if saved:return self.show('Creator: '+saved['id'])
+  import base64
+  avatar=''
+  try:
+   with Image.open(io.BytesIO(item['image'])) as im:
+    buf=io.BytesIO(); ImageOps.fit(im.convert('RGB'),(128,128)).save(buf,format='PNG'); avatar=base64.b64encode(buf.getvalue()).decode('ascii')
+  except Exception:pass
+  c={'id':'preview-'+item['id'],'name':item['title'],'url':url,'channel_id':item['id'],'aliases':[url],'avatar':avatar}
+  self.clear(); self.view='Discover'
+  if not hasattr(self,'creator_online'):self.creator_online={}
+  self.creator_online[c['id']]=True
+  self.creator_page(c,preview=item)
  def discovery_preview(self,item):
   saved=next((v for v in self.d['videos'] if v.get('youtube_id')==item['id']),None)
   if saved is not None:
@@ -2018,11 +2034,18 @@ class App:
   self.label(header,'● Online' if self.account.online else '● Offline',11,fg='#36c775' if self.account.online else MUTED).pack(anchor='center',pady=4)
   self.label(header,p.get('bio') or 'No biography added yet.',12,justify='center',wraplength=500).pack(anchor='center',pady=12)
   self.video_shelves(self.scroll(),p['id'],True,lambda:self.show('My Profile'))
- def creator_page(self,c):
+ def creator_page(self,c,preview=None):
   toolbar=TextureFrame(self.main,bg=BG); toolbar.pack(fill='x')
-  self.btn(toolbar,'‹  Back to Creators',lambda:self.show('Creators')).pack(side='left')
-  self.btn(toolbar,'Remove creator',lambda:self.remove_creator(c)).pack(side='right')
-  self.btn(toolbar,'Edit creator',lambda:self.edit_creator(c)).pack(side='right',padx=5)
+  self.btn(toolbar,'‹  Back to Discover' if preview else '‹  Back to Creators',lambda:self.show('Discover' if preview else 'Creators')).pack(side='left')
+  if preview:
+   def add_preview():
+    class Proxy:
+     def configure(self,**kw):pass
+    self.discovery_add(preview,'channel',Proxy()); self.discovery_channel_preview(preview)
+   self.btn(toolbar,'+ Add creator',add_preview).pack(side='right')
+  else:
+   self.btn(toolbar,'Remove creator',lambda:self.remove_creator(c)).pack(side='right')
+   self.btn(toolbar,'Edit creator',lambda:self.edit_creator(c)).pack(side='right',padx=5)
   header=TextureFrame(self.main,bg=BG); header.pack(fill='x',pady=(20,20))
   avatar_label=self.creator_avatar(header,c,136,BG); avatar_label.pack(anchor='center',pady=(0,10))
   def refresh_avatar():
@@ -2052,12 +2075,13 @@ class App:
   if not hasattr(self,'creator_online'):self.creator_online={}
   online=self.creator_online.get(c['id'],False)
   def toggle(value):
-   self.creator_online[c['id']]=value; self.show('Creator: '+c['id'])
+   self.creator_online[c['id']]=value; (self.discovery_channel_preview(preview) if preview else self.show('Creator: '+c['id']))
   if not hasattr(self,'creator_order'):self.creator_order={}
   b=self.icon_btn(switches,'YouTube Search' if online else 'SafeTube Search',lambda:toggle(not online),tooltip='YouTube view' if online else 'SafeTube view'); b.pack(side='left',padx=3)
+  if preview:b.pack_forget()
   if online:
    def set_order(value):
-    self.creator_order[c['id']]=value; self.show('Creator: '+c['id'])
+    self.creator_order[c['id']]=value; (self.discovery_channel_preview(preview) if preview else self.show('Creator: '+c['id']))
    for value in ('Latest','Popular','Oldest'):
     btn=self.btn(switches,value,lambda v=value:set_order(v)); btn.pack(side='left',padx=3)
     if value==self.creator_order.get(c['id'],'Latest'):
@@ -2072,7 +2096,7 @@ class App:
   entry=tk.Entry(mini,textvariable=q,bg=RECESS,fg=MUTED if placeholder[0] else FG,insertbackground=FG,relief='flat',bd=0,highlightthickness=0,font=('Segoe UI',10))
   entry.place(x=13,y=6,width=169,height=22)
   def submit(event=None):
-   self.creator_queries[qkey]='' if placeholder[0] else q.get().strip(); self.show('Creator: '+c['id']); return 'break'
+   self.creator_queries[qkey]='' if placeholder[0] else q.get().strip(); (self.discovery_channel_preview(preview) if preview else self.show('Creator: '+c['id'])); return 'break'
   def reset(event=None):
    placeholder[0]=False; q.set(''); return submit()
   def paint(event=None):
