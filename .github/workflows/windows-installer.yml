@@ -24,7 +24,7 @@ jobs:
           python installer/build_icon.py
           python -m py_compile source/SafeTube.py source/music.py source/accounts.py source/account_storage.py source/account_ui.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python installer/prepare_windows.py 0.7.8
+          python installer/prepare_windows.py 0.7.9
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Copy-Item installer/SafeTube.ico source/SafeTube.ico
           python -m py_compile source/SafeTube.py
@@ -44,11 +44,11 @@ jobs:
         run: |
           choco install innosetup --yes --no-progress
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DBuildVersion=0.7.8 installer/SafeTube.iss
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DBuildVersion=0.7.9 installer/SafeTube.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         with:
-          name: SafeTube-Windows-x64-0.7.8
+          name: SafeTube-Windows-x64-0.7.9
           path: installer/output/*.exe
           if-no-files-found: error
       - name: Publish Windows release candidate
@@ -56,10 +56,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $file = 'installer/output/SafeTube-Setup-0.7.8-x64.exe'
+          $file = 'installer/output/SafeTube-Setup-0.7.9-x64.exe'
           $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
-          @{version='0.7.8';sha256=$hash;notes='Local lounge preview'} | ConvertTo-Json | Set-Content installer/output/windows-update.json -Encoding utf8NoBOM
-          gh release create windows-v0.7.8 $file --title "SafeTube 0.7.8 Windows release candidate" --notes "Manual test build: interactive local isometric lounge on Home." --prerelease --latest=false
+          @{version='0.7.9';sha256=$hash;notes='Opt-in prerelease updates'} | ConvertTo-Json | Set-Content installer/output/windows-update.json -Encoding utf8NoBOM
+          gh release create windows-v0.7.9 $file installer/output/windows-update.json --title "SafeTube 0.7.9 Windows release candidate" --notes "Adds opt-in prerelease update checks and confirmation prompts." --prerelease --latest=false
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 # Retry after compact initialization fix
