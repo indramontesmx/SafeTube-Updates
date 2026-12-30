@@ -192,8 +192,11 @@ def banner_upload(token, uid, jpeg):
     req = urllib.request.Request(URL + "/storage/v1/object/avatars/" + uid + "/banner.jpg",
         data=jpeg, headers={"apikey": KEY, "Authorization": "Bearer " + token,
         "Content-Type": "image/jpeg", "x-upsert": "true"}, method="POST")
-    with urllib.request.urlopen(req, timeout=20) as response:
-        response.read()
+    try:
+        with urllib.request.urlopen(req, timeout=20) as response:
+            response.read()
+    except urllib.error.HTTPError as exc:
+        raise AccountError("Banner upload failed (HTTP %s): %s" % (exc.code, exc.read().decode("utf-8", "replace")), exc.code) from None
 
 def banner_download(token, uid):
     req = urllib.request.Request(URL + "/storage/v1/object/authenticated/avatars/" + uid + "/banner.jpg",
@@ -202,9 +205,14 @@ def banner_download(token, uid):
         with urllib.request.urlopen(req, timeout=20) as response:
             return response.read(2097153)
     except urllib.error.HTTPError as exc:
-        if exc.code in (400,404):
+        detail = exc.read().decode("utf-8", "replace")
+        if exc.code == 404 or (exc.code == 400 and ("not found" in detail.lower() or "nosuchkey" in detail.lower())):
             return b""
-        raise
+        raise AccountError("Banner download failed (HTTP %s): %s" % (exc.code, detail), exc.code) from None
 
 def banner_remove(token, uid):
-    request("/storage/v1/object/avatars", {"prefixes": [uid + "/banner.jpg"]}, token, "DELETE")
+    try:
+        request("/storage/v1/object/avatars", {"prefixes": [uid + "/banner.jpg"]}, token, "DELETE")
+    except AccountError as exc:
+        if exc.status != 404:
+            raise AccountError("Banner removal failed (HTTP %s): %s" % (exc.status, exc), exc.status) from None
