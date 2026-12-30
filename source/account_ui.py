@@ -303,6 +303,20 @@ class AccountGate:
                 pass
         return base64.b64encode(path.read_bytes()).decode("ascii") if path.exists() else ""
 
+    def banner(self):
+        path = self.storage.path.parent / ("banner-" + self.profile["id"] + ".jpg")
+        if self.online:
+            try:
+                token = self.access()
+                raw = self.run(self.root, lambda: accounts.banner_download(token, self.profile["id"]))
+                if raw and len(raw) <= 2097152:
+                    path.write_bytes(raw)
+                elif not raw:
+                    path.unlink(missing_ok=True)
+            except Exception:
+                pass
+        return path.read_bytes() if path.exists() else b""
+
     def edit(self):
         from tkinter import filedialog
         from PIL import Image, ImageOps
@@ -337,6 +351,27 @@ class AccountGate:
                     messagebox.showerror("Picture",str(exc),parent=win)
         pick = tk.Button(win,text="Choose profile picture",command=choose)
         pick.pack(pady=8)
+        banner_selected = [None]
+        def choose_banner():
+            path = filedialog.askopenfilename(parent=win,filetypes=[("Images","*.jpg *.jpeg *.png *.webp")])
+            if not path:
+                return
+            try:
+                with Image.open(path) as im:
+                    im = ImageOps.exif_transpose(im).convert("RGB")
+                    im.thumbnail((1920,1080))
+                    out = io.BytesIO()
+                    im.save(out,format="JPEG",quality=85)
+                    banner_selected[0] = out.getvalue()
+                banner_pick.configure(text="Banner selected")
+            except Exception as exc:
+                messagebox.showerror("Banner",str(exc),parent=win)
+        def remove_banner():
+            banner_selected[0] = b""
+            banner_pick.configure(text="Banner will be removed")
+        banner_pick = tk.Button(win,text="Choose banner image",command=choose_banner)
+        banner_pick.pack(pady=4)
+        tk.Button(win,text="Remove banner",command=remove_banner).pack(pady=4)
         busy = [False]
         def save():
             if busy[0]:
@@ -351,6 +386,14 @@ class AccountGate:
                 avatar_url = None
                 if selected[0]:
                     avatar_url = self.run(win,lambda: accounts.avatar_upload(token,uid,selected[0]))
+                if banner_selected[0] is not None:
+                    banner_path = self.storage.path.parent / ("banner-" + uid + ".jpg")
+                    if banner_selected[0]:
+                        self.run(win,lambda: accounts.banner_upload(token,uid,banner_selected[0]))
+                        banner_path.write_bytes(banner_selected[0])
+                    else:
+                        self.run(win,lambda: accounts.banner_remove(token,uid))
+                        banner_path.unlink(missing_ok=True)
                 profile = self.run(win,lambda: accounts.update_profile(token,uid,d,b,avatar_url))
                 self.accept(self.session,profile)
                 if selected[0]:
