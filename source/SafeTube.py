@@ -1827,45 +1827,49 @@ class App:
  def creator_categories(self):
   categories=self.d.setdefault('creator_categories',[{'id':k,'name':n,'icon':i} for k,n,i in (
    ('comedy','Comedy','😂'),('food','Food','🍴'),('sports','Sports','⚽'),('spirituality','Spirituality','☀'),('education','Education','🎓'),('art','Art','🎨'),('news','News','📰'),('music','Music','♫'),('gaming','Gaming','🎮'),('science','Science','🔬'),('technology','Technology','💻'),('fitness','Fitness','💪'),('film','Film','🎬'),('travel','Travel','✈'),('nature','Nature','🌿'),('history','History','🏛'))])
-  for k,n,i in (('kids','Kids','👶'),('entertainment','Entertainment','🍿'),('documentary','Documentary','📹')):
+  for k,n,i in (('kids','Kids','👶'),('entertainment','Entertainment','🍿'),('documentary','Documentary','📹'),('pranks','Pranks','🤡')):
    if not any(x['id']==k or x['name'].casefold()==n.casefold() for x in categories):categories.append({'id':k,'name':n,'icon':i})
   return categories
  def edit_creator_categories(self,c):
-  win=tk.Toplevel(self.root); win.title('Creator categories'); win.configure(bg=BG); win.transient(self.root)
-  w,h=520,640; win.geometry(f'{w}x{h}+{self.root.winfo_rootx()+max(0,(self.root.winfo_width()-w)//2)}+{self.root.winfo_rooty()+max(0,(self.root.winfo_height()-h)//2)}'); win.grab_set()
-  self.label(win,'Categories for '+c['name'],16).pack(pady=10)
-  area=tk.Frame(win,bg=BG); area.pack(fill='both',expand=True,padx=14)
-  canvas=tk.Canvas(area,bg=BG,highlightthickness=0); sb=tk.Scrollbar(area,command=canvas.yview); sb.pack(side='right',fill='y'); canvas.pack(side='left',fill='both',expand=True); canvas.configure(yscrollcommand=sb.set)
+  win=tk.Toplevel(self.root); win.withdraw(); win.configure(bg=EDGE); win.transient(self.root); win.overrideredirect(True)
+  w,h=min(760,self.root.winfo_width()-24),min(780,self.root.winfo_height()-24); win.geometry(f'{w}x{h}+{self.root.winfo_rootx()+max(0,(self.root.winfo_width()-w)//2)}+{self.root.winfo_rooty()+max(0,(self.root.winfo_height()-h)//2)}'); win.deiconify(); win.grab_set(); win.focus_set()
+  area=tk.Frame(win,bg=BG); area.pack(fill='both',expand=True,padx=1,pady=1)
+  canvas=tk.Canvas(area,bg=BG,highlightthickness=0); sb=tk.Scrollbar(area,command=canvas.yview,width=9,bg='#454545',troughcolor='#171717',activebackground='#606060',relief='flat',bd=0,highlightthickness=0,elementborderwidth=0); sb.pack(side='right',fill='y'); canvas.pack(side='left',fill='both',expand=True); canvas.configure(yscrollcommand=sb.set)
   body=tk.Frame(canvas,bg=BG); window=canvas.create_window((0,0),window=body,anchor='nw')
   body.bind('<Configure>',lambda e:canvas.configure(scrollregion=canvas.bbox('all'))); canvas.bind('<Configure>',lambda e:canvas.itemconfigure(window,width=e.width))
+  self.label(body,'Categories for '+c['name'],16).pack(pady=16)
+  checks=tk.Frame(body,bg=BG); checks.pack(fill='x',padx=20)
   selected=set(c.get('category_ids',[]))
   def toggle(k,v):
    if v:selected.add(k)
    else:selected.discard(k)
    c['category_ids']=sorted(selected); self.save()
   def redraw():
-   for child in body.winfo_children():child.destroy()
+   for child in checks.winfo_children():child.destroy()
    for i,cat in enumerate(sorted(self.creator_categories(),key=lambda x:x['name'].casefold())):
     v=tk.BooleanVar(value=cat['id'] in selected)
-    b=tk.Checkbutton(body,text=cat['icon']+'  '+cat['name'],variable=v,command=lambda k=cat['id'],v=v:toggle(k,v.get()),bg=BG,fg=FG,selectcolor=PANEL,activebackground=PANEL,activeforeground=FG,anchor='w',font=('Segoe UI',11))
+    b=tk.Checkbutton(checks,text=cat['icon']+'  '+cat['name'],variable=v,command=lambda k=cat['id'],v=v:toggle(k,v.get()),bg=BG,fg=FG,selectcolor=PANEL,activebackground=PANEL,activeforeground=FG,anchor='w',font=('Segoe UI',11))
     b.grid(row=i//2,column=i%2,sticky='ew',padx=5,pady=3)
-   body.columnconfigure(0,weight=1); body.columnconfigure(1,weight=1)
+   checks.columnconfigure(0,weight=1); checks.columnconfigure(1,weight=1)
   redraw()
-  self.label(win,'Create a custom category',12).pack(pady=(10,4))
-  icons='😂 🍴 ⚽ ☀ 🎓 🎨 📰 ♫ 🎮 🔬 💻 💪 🎬 ✈ 🌿 🏛 ★ ♥ 📚 🐾 🚗 🔧 🏠 💡 🎭 🎸 🎤 🧘 🌎 🧠 💰 📷 🎯 🍎 ☕ 🏆 ⚙ ✎ 👶 🍿 📹'.split()
-  icon=tk.StringVar(value=icons[0]); palette=tk.Frame(win,bg=BG); palette.pack(padx=10)
+  self.label(body,'Create a custom category',12).pack(pady=(10,4))
+  icons='😂 🍴 ⚽ ☀ 🎓 🎨 📰 ♫ 🎮 🔬 💻 💪 🎬 ✈ 🌿 🏛 ★ ♥ 📚 🐾 🚗 🔧 🏠 💡 🎭 🎸 🎤 🧘 🌎 🧠 💰 📷 🎯 🍎 ☕ 🏆 ⚙ ✎ 👶 🍿 📹 🤡'.split()
+  icon=tk.StringVar(value=icons[0]); palette=tk.Frame(body,bg=BG); palette.pack(padx=10)
   for i,symbol in enumerate(icons):
    tk.Radiobutton(palette,text=symbol,variable=icon,value=symbol,indicatoron=False,bg=PANEL,fg=FG,selectcolor=SELECT,activebackground=HOVER,activeforeground=FG,width=3,font=('Segoe UI Emoji',12)).grid(row=i//10,column=i%10,padx=1,pady=1)
-  name=tk.StringVar(); entry=tk.Entry(win,textvariable=name,bg=PANEL,fg=FG,insertbackground=FG); entry.pack(fill='x',padx=20,pady=6)
+  name=tk.StringVar(); entry=tk.Entry(body,textvariable=name,bg=PANEL,fg=FG,insertbackground=FG); entry.pack(fill='x',padx=20,pady=6)
   def create():
    n=name.get().strip()
    if not n:return
    if any(x['name'].casefold()==n.casefold() for x in self.creator_categories()):messagebox.showerror('Category','That category already exists.',parent=win); return
    k=uid(); self.creator_categories().append({'id':k,'name':n,'icon':icon.get()}); toggle(k,True); name.set(''); redraw()
-  self.btn(win,'+ Create category',create).pack(pady=3)
+  self.btn(body,'+ Create category',create).pack(pady=3)
   def close():
    win.destroy(); self.show('Creator: '+c['id'])
-  self.btn(win,'Done',close).pack(pady=8); win.protocol('WM_DELETE_WINDOW',close)
+  self.btn(body,'Done',close).pack(pady=8); win.protocol('WM_DELETE_WINDOW',close); win.bind('<Escape>',lambda e:close())
+  def wheel(e):
+   canvas.yview_scroll(-int(e.delta/120) if abs(e.delta)>=120 else (-1 if e.delta>0 else 1),'units'); return 'break'
+  win.bind('<MouseWheel>',wheel)
  def sorted_saved_creators(self):
   rows=list(self.d.get('creators',[]))
   active=getattr(self,'creator_category_filter','')
