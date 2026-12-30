@@ -187,3 +187,24 @@ def remove_shelf_video(token, item):
 
 def move_shelf_video(token, item, position):
     return shelf_request(token,"shelf_videos",{"id":"eq."+item},{"position":position},"PATCH")
+
+def banner_upload(token, uid, jpeg):
+    req = urllib.request.Request(URL + "/storage/v1/object/avatars/" + uid + "/banner.jpg",
+        data=jpeg, headers={"apikey": KEY, "Authorization": "Bearer " + token,
+        "Content-Type": "image/jpeg", "x-upsert": "true"}, method="POST")
+    with urllib.request.urlopen(req, timeout=20) as response:
+        response.read()
+
+def banner_download(token, uid):
+    req = urllib.request.Request(URL + "/storage/v1/object/authenticated/avatars/" + uid + "/banner.jpg",
+        headers={"apikey": KEY, "Authorization": "Bearer " + token})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as response:
+            return response.read(2097153)
+    except urllib.error.HTTPError as exc:
+        if exc.code in (400,404):
+            return b""
+        raise
+
+def banner_remove(token, uid):
+    request("/storage/v1/object/avatars", {"prefixes": [uid + "/banner.jpg"]}, token, "DELETE")
