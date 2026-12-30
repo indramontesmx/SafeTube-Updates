@@ -82,7 +82,7 @@ def refresh(refresh_token):
     return request("/auth/v1/token?grant_type=refresh_token", {"refresh_token": refresh_token})
 
 def profile(token, user_id):
-    query = urllib.parse.urlencode({"id": "eq." + user_id, "select": "id,username,discriminator,display_name,safetube_id"})
+    query = urllib.parse.urlencode({"id": "eq." + user_id, "select": "id,username,discriminator,display_name,safetube_id,bio,avatar_url"})
     rows = request("/rest/v1/profiles?" + query, token=token)
     return rows[0] if rows else None
 
@@ -94,3 +94,28 @@ def create_profile(token, user_id, username, discriminator, display_name):
 
 def logout(token):
     return request("/auth/v1/logout?scope=local", {}, token)
+
+def update_profile(token, uid, display_name, bio, avatar_url=None):
+    if not 1 <= len(display_name.strip()) <= 60 or len(bio) > 500:
+        raise ValueError("Display name: 1–60 characters. Biography: up to 500.")
+    data = {"display_name": display_name.strip(), "bio": bio}
+    if avatar_url is not None:
+        data["avatar_url"] = avatar_url
+    request("/rest/v1/profiles?" + urllib.parse.urlencode({"id": "eq." + uid}),
+            data, token, "PATCH")
+    return profile(token, uid)
+
+def avatar_upload(token, uid, jpeg):
+    path = uid + "/avatar.jpg"
+    req = urllib.request.Request(URL + "/storage/v1/object/avatars/" + path,
+        data=jpeg, headers={"apikey": KEY, "Authorization": "Bearer " + token,
+        "Content-Type": "image/jpeg", "x-upsert": "true"}, method="POST")
+    with urllib.request.urlopen(req, timeout=20) as response:
+        response.read()
+    return path
+
+def avatar_download(token, uid):
+    req = urllib.request.Request(URL + "/storage/v1/object/authenticated/avatars/" + uid + "/avatar.jpg",
+        headers={"apikey": KEY, "Authorization": "Bearer " + token})
+    with urllib.request.urlopen(req, timeout=20) as response:
+        return response.read(2097153)
