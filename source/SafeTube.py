@@ -3750,7 +3750,7 @@ class App:
   def no():
    self.d['settings']['dismissed_update_version']=m['version']; self.save(); self.dismiss_update_notice()
   def yes():
-   if not self.update_busy: self.dismiss_update_notice(); self.install_update()
+   if not self.update_busy: self.install_update()
   self.btn(buttons,'No',no).pack(side='left',padx=8); self.btn(buttons,'Yes',yes).pack(side='left',padx=8)
   self.label(b,'SafeTube will automatically restart.',9,bg=PANEL,fg=MUTED).pack(pady=(8,0))
   def slide(i=0):
@@ -3811,8 +3811,14 @@ class App:
    while True:
     kind,value=self.update_queue.get_nowait()
     if kind=='progress':self.update_progress=value; continue
+    if kind=='phase':self.update_message(value); continue
     self.update_busy=False
-    if kind=='error':self.update_message(value)
+    if kind=='error':
+     self.update_message(value)
+     b=getattr(self,'update_notice',None)
+     if b is not None and b.winfo_exists() and hasattr(self,'update_popup_label') and self.update_popup_label.winfo_exists():
+      self.update_popup_label.configure(text=value)
+      self.btn(b,'Close',self.dismiss_update_notice).pack(pady=6)
     elif kind=='checked':
      m,automatic=value
      if tuple(map(int,m['version'].split('.')))<=tuple(map(int,VERSION.split('.'))):self.update_message('You’re up to date! SafeTube '+VERSION+' is the latest version.')
@@ -3822,22 +3828,57 @@ class App:
        self.update_offer=None; self.dismiss_update_notice(); continue
       if automatic and self.d['settings'].get('auto_updates',False) and not self.d['settings'].get('include_prereleases',False):self.install_update()
       else:self.show_update_notice(m)
-    elif kind=='downloaded':self.apply_update(value)
+    elif kind=='downloaded':
+     self.update_progress=1; self.update_message('Installing update and restarting…')
+     self.paint_update_popup(); self.root.update_idletasks()
+     self.apply_update(value)
   except queue.Empty:pass
   if self.view=='Updates' and hasattr(self,'update_label') and self.update_label.winfo_exists():
    if self.update_busy and self.update_status.startswith('Checking'):self.update_label.configure(text='Checking for updates'+'.'*(1+int(time.monotonic()*3)%3))
    elif self.update_busy and self.update_progress is not None:self.update_label.configure(text=self.update_status+'  '+str(int(self.update_progress*100))+'%')
    self.paint_update_progress()
+  self.paint_update_popup()
   self.root.after(100,self.update_poll)
+ def paint_update_popup(self):
+  c=getattr(self,'update_popup_bar',None); label=getattr(self,'update_popup_label',None)
+  if c is None or not c.winfo_exists() or label is None or not label.winfo_exists():return
+  c.delete('all'); w=max(1,c.winfo_width()); p=self.update_progress
+  if p is None:
+   if self.update_busy:
+    x=(time.monotonic()*120)%(w+60)-60; c.create_rectangle(max(0,x),0,min(w,x+60),8,fill='#168de2',outline='')
+  else:c.create_rectangle(0,0,w*max(0,min(1,p)),8,fill='#168de2',outline='')
+  label.configure(text=self.update_status+('  '+str(int(p*100))+'%' if p is not None and self.update_status.startswith('Downloading') else ''))
+ def read_update_download(self,r,limit):
+  total=int(r.headers.get('Content-Length') or 0); data=bytearray()
+  if total>limit:raise ValueError('Update exceeds size limit')
+  while True:
+   chunk=r.read(262144)
+   if not chunk:break
+   data.extend(chunk)
+   if len(data)>limit:raise ValueError('Update exceeds size limit')
+   if total:self.update_queue.put(('progress',min(1,len(data)/total)))
+  if total and len(data)!=total:raise ValueError('Incomplete update download')
+  self.update_queue.put(('progress',1))
+  self.update_queue.put(('phase','Verifying update…'))
+  return bytes(data)
  def install_update(self):
   if self.update_busy:return
   if not self.update_offer:self.update_message('Check for an available update first.'); return
   if getattr(sys,'frozen',False):self.update_message('Automatic updates require the Python launcher installation.'); return
-  self.dismiss_update_notice()
-  m=self.update_offer; self.update_busy=True; self.update_progress=None; self.update_message('Downloading update… SafeTube will restart automatically.')
+  m=self.update_offer; self.update_busy=True; self.update_progress=None
+  b=getattr(self,'update_notice',None)
+  if b is None or not b.winfo_exists():
+   b=tk.Frame(self.root,bg=PANEL,highlightthickness=1,highlightbackground=EDGE,padx=24,pady=12); self.update_notice=b
+  for child in b.winfo_children():child.destroy()
+  self.label(b,'Updating SafeTube to '+m['version'],16,bg=PANEL).pack()
+  self.update_popup_label=self.label(b,'Downloading update…',11,bg=PANEL,wraplength=420,justify='center'); self.update_popup_label.pack(pady=8)
+  self.update_popup_bar=tk.Canvas(b,width=360,height=8,bg=RECESS,highlightthickness=0); self.update_popup_bar.pack(pady=4)
+  self.label(b,'SafeTube will restart automatically.',9,bg=PANEL,fg=MUTED).pack(pady=(8,0))
+  b.place(relx=.5,rely=1,y=-36,anchor='s'); b.lift()
+  self.update_message('Downloading update… SafeTube will restart automatically.')
   def work():
    try:
-    with urllib.request.urlopen(UPDATE_ROOT+'versions/'+m['version']+'/SafeTube.py',timeout=30) as r: data=r.read(4000000)
+    with urllib.request.urlopen(UPDATE_ROOT+'versions/'+m['version']+'/SafeTube.py',timeout=30) as r: data=self.read_update_download(r,4000000)
     if hashlib.sha256(data).hexdigest()!=m['sha256']:raise ValueError('Update checksum mismatch')
     compile(data,'SafeTube.py','exec')
     self.update_queue.put(('downloaded',(m,data)))
