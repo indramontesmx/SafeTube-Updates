@@ -397,7 +397,7 @@ def duration_badge(c,v,x,y,tags):
  if bounds is None:return
  a,b,d,e=bounds; bg=c.create_rectangle(a-4,b-2,d+4,e+2,fill='#151515',outline='',tags=tags); c.tag_lower(bg,item)
 def rating(v):
- e=v.get('entries',[]); return int(sum(x['rating'] for x in e)/len(e)*2+.5)/2 if e else 0
+ e=v.get('entries',[]); return sum(x['rating'] for x in e)/len(e) if e else 0
 @lru_cache(maxsize=512)
 def star_image(r, size, bg, opacity=1):
  scale=3; h=size*scale; w=5*(h+scale*2)-scale*2
@@ -966,7 +966,7 @@ class App:
   if r:
    photo=self.cached_photo(self.star_cache,(r,frame.star_size,bg,round(opacity,2)),lambda:star_image(r,frame.star_size,bg,round(opacity,2)),512); frame.star.configure(image=photo); frame.star.image=photo; frame.star.pack(side='left',before=frame.number)
   else: frame.star.pack_forget(); frame.star.image=None
-  frame.number.configure(text='S+' if r>5 else f'{r:g}' if r else 'Unrated',fg=fg)
+  frame.number.configure(text='S+' if r==5.5 else f'{r:.2f}'.rstrip('0').rstrip('.') if r else 'Unrated',fg=fg)
  def btn(self,p,t,f):
   b=tk.Button(p,text=t,command=f,bg=PANEL,fg=FG,activebackground=ACTIVE,activeforeground=FG,relief='flat',padx=10,pady=6,cursor='hand2',highlightthickness=0)
   if 'Review' in t:
@@ -1475,6 +1475,14 @@ class App:
   w.deiconify(); w.grab_set(); w.wait_window(); return result[0]
  def keep_rental(self,v):
   v.pop('rental_until',None); self.save(); self.video(v)
+ def stop_rental(self,v):
+  if 'rental_until' not in v:return
+  if not messagebox.askyesno('Stop renting','Stop renting this video and remove it from SafeTube?',parent=self.root):return
+  ident=v['id']; self.d['videos'].remove(v)
+  self.d['cycle']=[i for i in self.d.get('cycle',[]) if i!=ident]
+  self.d.get('home_exposures',{}).pop(ident,None)
+  for p in self.d.get('playlists',[]):p['videos']=[i for i in p.get('videos',[]) if i!=ident]
+  self.save(); self.show('Rented videos')
  def rental_days(self,v):
   return max(0,math.ceil((v.get('rental_until',0)-time.time())/86400))
  def expire_rentals(self):
@@ -1626,7 +1634,7 @@ class App:
       photo=ImageTk.PhotoImage(thumbnail_gloss(ImageOps.fit(Image.open(CACHE/(v['youtube_id']+'.jpg')).convert('RGB'),(64,36)),4,False)); refs.append(photo); c.create_image(47,y+13,image=photo,anchor='nw',tags=tag)
      except Exception:pass
      title=v['title']; title=title if len(title)<=48 else title[:45]+'…'; c.create_text(119,y+5,text=title,width=max(40,w-124),anchor='nw',fill=FG,font=('Segoe UI',10),tags=tag)
-     r=min(5.5,int(score*2+.5)/2); c.create_text(119,y+48,text='★'*min(5,int(r))+' '+('S+' if r>5 else f'{r:g}'),fill=RED if r>5 else GOLD,anchor='w',tags=tag,font=('Segoe UI',10)); c.tag_bind(tag,'<Button-1>',lambda ev,v=v:self.video(v)); c.tag_bind(tag,'<Enter>',lambda ev:c.configure(cursor='hand2')); c.tag_bind(tag,'<Leave>',lambda ev:c.configure(cursor=''))
+     r=min(5.5,score); c.create_text(119,y+48,text='★'*min(5,int(r))+' '+('S+' if r==5.5 else f'{r:.2f}'.rstrip('0').rstrip('.')),fill=RED if r>5 else GOLD,anchor='w',tags=tag,font=('Segoe UI',10)); c.tag_bind(tag,'<Button-1>',lambda ev,v=v:self.video(v)); c.tag_bind(tag,'<Enter>',lambda ev:c.configure(cursor='hand2')); c.tag_bind(tag,'<Leave>',lambda ev:c.configure(cursor=''))
     c.configure(scrollregion=(0,0,w,max(e.height,len(ranked[:25])*66)))
    c.bind('<Configure>',board_layout)
   else:
@@ -2737,7 +2745,7 @@ class App:
       c.tag_bind(ct,'<Button-1>',lambda e,cr=creator:self.show('Creator: '+cr['id']))
       c.tag_bind(ct,'<Enter>',lambda e,n=ni:(c.itemconfigure(n,fill='#55b9ff'),c.configure(cursor='hand2')))
       c.tag_bind(ct,'<Leave>',lambda e,n=ni:(c.itemconfigure(n,fill=MUTED),c.configure(cursor='')))
-     c.create_text(x+cw/2,cy+29 if creator else bottom+22,text=('★'*min(5,int(r))+'  '+f'{r:g}') if r else 'Unrated',fill=GOLD if r else MUTED,font=('Segoe UI',13),tags=tag)
+     c.create_text(x+cw/2,cy+29 if creator else bottom+22,text=('★'*min(5,int(r))+'  '+f'{r:.2f}'.rstrip('0').rstrip('.')) if r else 'Unrated',fill=GOLD if r else MUTED,font=('Segoe UI',13),tags=tag)
     c.tag_bind(tag,'<Button-1>',lambda e,j=i,d=side,video=v:move(j-index) if d else self.video(video)); c.tag_bind(tag,'<Enter>',lambda e:c.configure(cursor='hand2')); c.tag_bind(tag,'<Leave>',lambda e:c.configure(cursor=''))
    draw(index-1,-1); draw(index+1,1); draw(index,0)
    if self.view=='Discover':self.home_exposure(vs[j] for j in (index-1,index,index+1) if 0<=j<len(vs))
@@ -2798,7 +2806,7 @@ class App:
     c.create_text(138,y+10,text=v['title'],width=max(80,w-320),anchor='nw',fill=FG,font=('Segoe UI',11,'bold'),tags=tag)
     creator=self.creator_for(v)
     if creator:c.create_text(138,y+60,text=creator['name'],anchor='sw',fill=MUTED,font=('Segoe UI',10),tags=tag)
-    r=rating(v); label='S+' if r>5 else f'{r:g}' if r else 'Unrated'
+    r=rating(v); label='S+' if r==5.5 else f'{r:.2f}'.rstrip('0').rstrip('.') if r else 'Unrated'
     c.create_text(w-18,y+38,text=label,anchor='e',fill=RED if r>5 else GOLD if r else MUTED,font=('Segoe UI',11),tags=tag)
     if r:
      star=self.cached_photo(self.star_cache,(r,16,PANEL,1),lambda:star_image(r,16,PANEL),512); photos[(i,'rating')]=star
@@ -2970,7 +2978,7 @@ class App:
       c.tag_bind(ct,'<Button-1>',lambda e,creator=creator:self.show('Creator: '+creator['id']))
      r=rating(v); sy=cy+32; card['starbg']='#%02x%02x%02x'%skin_surface(width+14,rh-8,TOP,PANEL,10).getpixel((15,min(rh-9,sy-y+15)))[:3]; size=min(16,max(8,(width-32)//5))
      if r:
-      photo=stars(card,r,size); c.create_image(x,sy,image=photo,anchor='nw',tags=tags); c.create_text(x+photo.width()+4,sy,text='S+' if r>5 else f'{r:g}',anchor='nw',fill=RED if r>5 else GOLD,font=('Segoe UI',11),tags=tags)
+      photo=stars(card,r,size); c.create_image(x,sy,image=photo,anchor='nw',tags=tags); c.create_text(x+photo.width()+4,sy,text='S+' if r==5.5 else f'{r:.2f}'.rstrip('0').rstrip('.'),anchor='nw',fill=RED if r>5 else GOLD,font=('Segoe UI',11),tags=tags)
      else:c.create_text(x,sy,text='Unrated',anchor='nw',fill=MUTED,font=('Segoe UI',11),tags=tags)
      card['note_lines']=max(0,min(3,(y+rh-16-(sy+24))//note_font.metrics('linespace'))) if home and cols==4 and not self.compact_display and ch>=440 else 3
      if card['entries'] and card['note_lines']:
@@ -3224,7 +3232,10 @@ class App:
    if v.get('duration'):textline(duration_label(v['duration'],True),12,MUTED)
    stats=discovery_stats(v)
    if stats:textline(stats,11,MUTED)
-   r=rating(v); textline(('★ '*int(min(r,5))+('½ ' if r%1 else '')+('S+' if r>5 else f'{r:g}')) if r else 'Unrated',26,RED if r>5 else GOLD if r else MUTED)
+   r=rating(v); f=tk.Frame(c,bg=BG); widgets.append(f); self.rating_widget(f,r,28,BG).pack(); f.update_idletasks(); c.create_window(x,y,window=f,anchor='n',tags='content'); y+=f.winfo_reqheight()+12
+   if 'rental_until' in v:
+    textline(f'Rented · {self.rental_days(v)} days left',11,GOLD)
+    buttonrow([('Keep permanently',lambda:self.keep_rental(v)),('Stop renting',lambda:self.stop_rental(v))])
    f=tk.Frame(c,bg=BG); widgets.append(f); self.watch_button(f,v); f.update_idletasks(); c.create_window(x,y,window=f,anchor='n',tags='content'); y+=f.winfo_reqheight()+8
    buttonrow([(('✓ ' if v.get('later') else '')+'Watch later',lambda:self.toggle(v,'later')),('Edit metadata',lambda:self.edit(v)),('Add to playlist',lambda:self.add_playlist(v))])
    if v.get('description','').strip():
@@ -3326,7 +3337,7 @@ class App:
     f.update_idletasks(); c.create_window(x if xx is None else xx,y,window=f,anchor=anchor); y+=f.winfo_reqheight()+12
    def stars(r,size,bg,xx=None):
     nonlocal y
-    label='S+' if r>5 else f'{r:g}' if r else 'Unrated'; color=RED if r>5 else GOLD if r else MUTED
+    label='S+' if r==5.5 else f'{r:.2f}'.rstrip('0').rstrip('.') if r else 'Unrated'; color=RED if r>5 else GOLD if r else MUTED
     font=tkfont.Font(root=c,family='Segoe UI',size=max(7,size-3)); tw=font.measure(label); photo=None
     if r:photo=ImageTk.PhotoImage(star_image(r,size,bg,1)); refs.append(photo)
     total=tw+(photo.width()+4 if photo else 0); start=x-total//2 if xx is None else xx
@@ -3354,7 +3365,7 @@ class App:
     if v.get('meh'):textline('Mehlisted · Excluded from recommendations',11,MUTED)
     if 'rental_until' in v:
      textline(f'Rented · {self.rental_days(v)} days left',11,GOLD)
-     row([('Keep permanently',lambda:self.keep_rental(v))])
+     row([('Keep permanently',lambda:self.keep_rental(v)),('Stop renting',lambda:self.stop_rental(v))])
    def add_preview():
     class Proxy:
      def configure(self,**kw):pass
