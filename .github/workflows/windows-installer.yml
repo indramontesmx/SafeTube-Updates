@@ -24,7 +24,7 @@ jobs:
           python installer/build_icon.py
           python -m py_compile source/SafeTube.py source/music.py source/intro.py source/accounts.py source/account_storage.py source/account_ui.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python installer/prepare_windows.py 0.7.30
+          python installer/prepare_windows.py 0.7.31
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Copy-Item installer/SafeTube.ico source/SafeTube.ico
           python -m py_compile source/SafeTube.py
@@ -44,11 +44,11 @@ jobs:
         run: |
           choco install innosetup --yes --no-progress
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DBuildVersion=0.7.30 installer/SafeTube.iss
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DBuildVersion=0.7.31 installer/SafeTube.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         with:
-          name: SafeTube-Windows-x64-0.7.30
+          name: SafeTube-Windows-x64-0.7.31
           path: installer/output/*.exe
           if-no-files-found: error
       - name: Publish Windows release candidate
@@ -56,10 +56,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $file = 'installer/output/SafeTube-Setup-0.7.30-x64.exe'
+          $file = 'installer/output/SafeTube-Setup-0.7.31-x64.exe'
           $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
-          @{version='0.7.30';sha256=$hash;notes='Creator hover card refinement and library mode'} | ConvertTo-Json | Set-Content installer/output/windows-update.json -Encoding utf8NoBOM
-          gh release create windows-v0.7.30 $file installer/output/windows-update.json --title "SafeTube 0.7.30 Windows release candidate" --notes "Adds SafeTube and YouTube hover recommendation modes, two-line titles, thumbnail duration badges and view counts." --prerelease --latest=false
+          @{version='0.7.31';sha256=$hash;notes='Live update download progress popup'} | ConvertTo-Json | Set-Content installer/output/windows-update.json -Encoding utf8NoBOM
+          gh release create windows-v0.7.31 $file installer/output/windows-update.json --title "SafeTube 0.7.31 Windows release candidate" --notes "Keeps the update confirmation popup visible with real download progress, verification and restart status." --prerelease --latest=false
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 # Retry after compact initialization fix
