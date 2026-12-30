@@ -1858,13 +1858,10 @@ class App:
    if not self.account.online: return
    self.clear()
    self.btn(self.main,'‹ Back to Friends',lambda:self.show('Friends')).pack(anchor='w')
-   h=TextureFrame(self.main,bg=BG); h.pack(fill='x',pady=20)
-   self.creator_avatar(h,avatar(p),136,BG).pack(pady=8)
-   self.label(h,p['display_name'],26).pack()
-   self.label(h,p['safetube_id'],12,fg=MUTED).pack()
-   self.label(h,p.get('bio') or '',12,wraplength=500,justify='center').pack(pady=10)
-   if p.get('relationship')=='friend': self.label(h,'● Online' if presence.get(p['id']) else '● Offline',11,fg=MUTED).pack()
-   controls=TextureFrame(h,bg=BG); controls.pack(pady=10)
+   try: raw=call(lambda:accounts.banner_download(token,p['id']))
+   except Exception:raw=b''
+   self.profile_banner(self.main,p,avatar(p)['avatar'],raw,bool(presence.get(p['id'])) if p.get('relationship')=='friend' else None)
+   controls=TextureFrame(self.main,bg=BG); controls.pack(pady=4)
    buttons(p,controls)
    self.video_shelves(self.scroll(),p['id'],False,lambda:visit(p))
   def buttons(p,parent):
@@ -2085,18 +2082,45 @@ class App:
   for shelf in shelves:
    self.render_video_shelf(parent,shelf.get('shelf_videos',[]),open_video,shelf['title'],lambda s=shelf:shelf_page(s))
 
+ def profile_banner(self,parent,p,avatar,raw,online):
+  header=tk.Canvas(parent,bg=BG,highlightthickness=0,height=410)
+  header.pack(fill='x',padx=18,pady=(8,16))
+  def paint(event=None):
+   W=header.winfo_width()
+   if W<20:return
+   w=max(1,min(W-12,int(W*.82))); h=400; x=(W-w)//2
+   try:
+    with Image.open(io.BytesIO(raw)) as im: banner=ImageOps.fit(im.convert('RGB'),(w,h))
+   except Exception:banner=Image.new('RGB',(w,h),PANEL)
+   banner=thumbnail_gloss(banner,12,True)
+   cw=min(w-12, max(230,min(360,int(w*.27)))); ch=h-24; cx=(w-cw)//2; cy=12
+   panel=banner.crop((cx,cy,cx+cw,cy+ch)).convert('RGB')
+   panel=Image.blend(panel,Image.new('RGB',panel.size,PANEL),.7)
+   panel=thumbnail_gloss(panel,10,True); banner.alpha_composite(panel,(cx,cy))
+   header.banner_photo=ImageTk.PhotoImage(banner)
+   header.delete('all'); header.create_image(x,5,image=header.banner_photo,anchor='nw')
+   center=W//2
+   try:
+    import base64
+    with Image.open(io.BytesIO(base64.b64decode(avatar))) as im: face=ImageOps.fit(im.convert('RGB'),(136,136)).convert('RGBA')
+   except Exception:
+    face=Image.new('RGBA',(136,136),PANEL)
+    ImageDraw.Draw(face).text((60,60),p.get('display_name','?')[:1],fill=FG)
+   mask=Image.new('L',(136,136)); ImageDraw.Draw(mask).ellipse((0,0,135,135),fill=255); face.putalpha(mask)
+   header.face_photo=ImageTk.PhotoImage(face); header.create_image(center,28,image=header.face_photo,anchor='n')
+   header.create_text(center,188,text=p['display_name'],fill=FG,font=('Segoe UI',23),width=cw-16)
+   header.create_text(center,226,text=p['safetube_id'],fill=MUTED,font=('Segoe UI',12),width=cw-16)
+   if online is not None:header.create_text(center,252,text='● Online' if online else '● Offline',fill='#36c775' if online else MUTED,font=('Segoe UI',11))
+   header.create_text(center,275,text=p.get('bio') or '',fill=FG,font=('Segoe UI',11),width=cw-20,anchor='n',justify='center')
+  header.bind('<Configure>',paint)
+  return header
  def profile_page(self):
   self.clear()
   toolbar=TextureFrame(self.main,bg=BG); toolbar.pack(fill='x')
   self.btn(toolbar,'‹  Back to Home',lambda:self.show('Home')).pack(side='left')
   self.btn(toolbar,'Edit profile',self.account.edit).pack(side='right')
   p=self.account.profile
-  header=TextureFrame(self.main,bg=BG); header.pack(fill='x',pady=(20,20))
-  self.creator_avatar(header,{'id':'account-'+p['id'],'avatar':self.account.avatar()},136,BG).pack(anchor='center',pady=(0,10))
-  self.label(header,p['display_name'],26,justify='center').pack(anchor='center')
-  self.label(header,p['safetube_id'],12,fg=MUTED).pack(anchor='center',pady=4)
-  self.label(header,'● Online' if self.account.online else '● Offline',11,fg='#36c775' if self.account.online else MUTED).pack(anchor='center',pady=4)
-  self.label(header,p.get('bio') or 'No biography added yet.',12,justify='center',wraplength=500).pack(anchor='center',pady=12)
+  self.profile_banner(self.main,p,self.account.avatar(),self.account.banner(),self.account.online)
   self.video_shelves(self.scroll(),p['id'],True,lambda:self.show('My Profile'))
  def creator_page(self,c,preview=None):
   toolbar=TextureFrame(self.main,bg=BG); toolbar.pack(fill='x')
