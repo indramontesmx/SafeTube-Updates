@@ -1776,17 +1776,13 @@ class App:
    self.btn(filters,mode+(f' ({pending})' if mode=='Pending' and pending else ''),lambda m=mode:render(m)).pack(side='left',padx=3)
   render(getattr(self,'social_filter','All friends'))
  def render_video_shelf(self,parent,items,on_open):
-  canvas=tk.Canvas(parent,bg='#101216',height=118,highlightthickness=0)
-  canvas.pack(fill='x',pady=(3,12))
+  canvas=tk.Canvas(parent,bg='#101216',height=220,highlightthickness=0)
+  canvas.pack(pady=(3,12))
+  parent.bind('<Configure>',lambda e:canvas.configure(width=max(100,e.width//2)) if canvas.winfo_exists() else None,add='+')
+  canvas.configure(width=max(100,parent.winfo_width()//2))
   items=sorted(items,key=lambda x:(x['position'],x['id']))
-  colors=[]; photos={}
-  for v in items:
-   try:
-    with Image.open(CACHE/(v['youtube_id']+'.jpg')) as im:
-     rgb=im.convert('RGB').resize((1,1)).getpixel((0,0))
-     colors.append('#%02x%02x%02x'%tuple(max(45,min(200,c)) for c in rgb))
-   except Exception: colors.append(('#735247','#385c77','#8b794e','#45484e','#67705a','#68516c')[len(colors)%6])
-  state={'active':-1,'popup':None,'step':22,'offset':0}
+  photos={}
+  state={'active':-1,'popup':None,'step':9,'offset':0}
   missing=[v['youtube_id'] for v in items if not (CACHE/(v['youtube_id']+'.jpg')).exists()]
   def fetch_missing():
    for x in missing:
@@ -1801,20 +1797,21 @@ class App:
   def draw(event=None):
    canvas.delete('all')
    w=max(1,canvas.winfo_width())
-   step=max(14,min(28,(w-20)//max(1,len(items))))
+   step=9
    state['step']=step
-   canvas.create_rectangle(4,8,w-4,110,fill='#18191d',outline='#41444a',width=4)
+   state['offset']=min(state['offset'],max(0,len(items)*step-w+20))
+   canvas.create_line(5,211,w-5,211,fill='#45494f',width=2)
+   canvas.create_line(5,213,w-5,213,fill='#191b1f')
    for i,v in enumerate(items):
     x=10+i*step-state['offset']
-    if x+step<8 or x>w-8: continue
-    if i==state['active']: continue
-    canvas.create_rectangle(x,13,x+step-2,98,fill=colors[i],outline='#111216')
-    canvas.create_line(x+2,15,x+2,96,fill='#a0a0a0')
-    canvas.create_text(x+step/2,55,text=v['title'][:19],angle=90,fill='white',font=('Segoe UI',7))
-   canvas.create_rectangle(4,98,w-4,110,fill='#383a40',outline='#555861')
+    if x+step<8 or x>w-8 or i==state['active']: continue
+    canvas.create_rectangle(x,10,x+5,210,fill='#323b43',outline='#737d86')
+    canvas.create_line(x+1,12,x+1,208,fill='#b5c0c9')
+    canvas.create_line(x+4,13,x+4,207,fill='#46515a')
+    canvas.create_line(x+1,11,x+4,11,fill='#e0e6eb')
   def hover(event):
    i=(event.x-10+state['offset'])//state['step']
-   if not (0<=i<len(items) and 12<=event.y<=98):
+   if not (0<=i<len(items) and 10<=event.y<=210):
     if state['active']!=-1: hide()
     return
    if i==state['active']: return
@@ -1824,6 +1821,7 @@ class App:
    popup.configure(bg='#24272d',highlightthickness=1,highlightbackground='#727782')
    state['popup']=popup
    width=260
+   popup.pack_propagate(False)
    if not photos.get(i): photos[i]=self.hero_thumbnail(popup,v,width,canvas_only=True)
    photo=photos[i]
    if photo:
@@ -1834,7 +1832,7 @@ class App:
    popup.update_idletasks()
    x=max(0,min(canvas.winfo_screenwidth()-width,canvas.winfo_rootx()+10+i*state['step']-state['offset']-width//2))
    y=max(0,canvas.winfo_rooty()-popup.winfo_reqheight()-5)
-   popup.geometry(f'+{x}+{y}')
+   popup.geometry(f'{width}x200+{x}+{max(0,canvas.winfo_rooty()-205)}')
   def scroll(event):
    hide()
    state['offset']=max(0,min(max(0,len(items)*state['step']-canvas.winfo_width()+20),state['offset']+(-1 if event.delta>0 else 1)*state['step']*3))
