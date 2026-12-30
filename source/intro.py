@@ -7,8 +7,8 @@ class Intro:
  def __init__(self, root, logo_path, done, skin=None, texture=None):
   self.christmas=skin=='Christmas Classic'; self.bliss=skin=='Bliss'; self.bg='#10291f' if self.christmas else '#f7f4e9' if self.bliss else '#08090e'
   self.root=root; self.done=done; self.closed=False; self.job=None
-  self.w=tk.Toplevel(root); self.w.configure(bg=self.bg); self.w.attributes('-fullscreen',True); self.w.attributes('-topmost',False)
-  self.c=tk.Canvas(self.w,bg=self.bg,highlightthickness=0); self.c.pack(fill='both',expand=True)
+  self.w=tk.Toplevel(root); self.w.configure(bg=self.bg,cursor='none'); self.w.attributes('-fullscreen',True); self.w.attributes('-topmost',False)
+  self.c=tk.Canvas(self.w,bg=self.bg,highlightthickness=0,cursor='none'); self.c.pack(fill='both',expand=True)
   self.w.update_idletasks(); self.width=self.w.winfo_screenwidth(); self.height=self.w.winfo_screenheight()
   self.width=max(1,self.width); self.height=max(1,self.height)
   self.texture=texture(self.width,self.height) if texture else None
