@@ -11,6 +11,20 @@ import math, time, re, html, io, hashlib, queue, tempfile
 from html.parser import HTMLParser
 from functools import lru_cache
 from collections import OrderedDict
+def alpha_brand(im):
+ from PIL import ImageFont
+ im=im.convert('RGBA')
+ bounds=im.getchannel('A').point(lambda a:255 if a>32 else 0).getbbox()
+ if bounds:
+  try:font=ImageFont.truetype('segoeuib.ttf',max(9,round(im.width*.06)))
+  except OSError:font=ImageFont.load_default()
+  d=ImageDraw.Draw(im); box=d.textbbox((0,0),'ALPHA',font=font); tw=box[2]-box[0]; th=box[3]-box[1]
+  y=bounds[3]+2; canvas=Image.new('RGBA',(im.width,max(im.height,y+th+2))); canvas.alpha_composite(im)
+  ImageDraw.Draw(canvas).text((max(0,bounds[2]-tw),y-box[1]),'ALPHA',font=font,fill='#168bea')
+  im=canvas
+
+ return im
+
 VERSION="0.5.4"
 UPDATE_ROOT="https://raw.githubusercontent.com/indramontesmx/SafeTube-Updates/main/"
 BASE=Path(__file__).resolve().parent
@@ -1054,11 +1068,11 @@ class App:
   w=tk.Toplevel(self.root); w.title('Welcome to SafeTube'); w.configure(bg=BG); w.attributes('-fullscreen',True); w.attributes('-topmost',False); w.lift(); w.focus_set()
   content=tk.Frame(w,bg=BG); content.place(relx=.5,rely=.5,anchor='center')
   if self.skin=='Bliss':
-   im=Image.open(BASE/'bliss_logo.png'); im.thumbnail((430,140)); w.bliss_logo=ImageTk.PhotoImage(im); tk.Label(content,image=w.bliss_logo,bg=BG).pack(pady=20)
+   im=Image.open(BASE/'bliss_logo.png'); im.thumbnail((430,140)); w.bliss_logo=ImageTk.PhotoImage(alpha_brand(im)); tk.Label(content,image=w.bliss_logo,bg=BG).pack(pady=20)
    self.label(content,'Welcome to SafeTube',26).pack(pady=(0,8))
    self.label(content,'A space for inspiration, creativity and intentional viewing.',14,fg=MUTED).pack(pady=6)
   elif self.skin=='Christmas Classic':
-   im=Image.open(BASE/'christmas_logo.png'); im.thumbnail((430,145)); w.christmas_logo=ImageTk.PhotoImage(im); tk.Label(content,image=w.christmas_logo,bg=BG).pack(pady=20)
+   im=Image.open(BASE/'christmas_logo.png'); im.thumbnail((430,145)); w.christmas_logo=ImageTk.PhotoImage(alpha_brand(im)); tk.Label(content,image=w.christmas_logo,bg=BG).pack(pady=20)
    self.label(content,'Merry Christmas & welcome to SafeTube',26,fg=GOLD).pack(pady=(0,8))
    self.label(content,'A little peace. A little wonder. Make time for what matters.',14,fg=MUTED).pack(pady=6)
   elif hasattr(self,'logo'): tk.Label(content,image=self.logo,bg=BG).pack(pady=20)
@@ -1575,17 +1589,26 @@ class App:
     avatar=self.creator_avatar(tile,creator,64,PANEL); avatar.pack(); name=self.label(tile,creator['name'],10,bg=PANEL,wraplength=100,justify='center'); name.pack(pady=(6,0))
     for widget in (avatar,name):widget.configure(cursor='hand2'); widget.bind('<Button-1>',lambda e,cr=creator:self.show('Creator: '+cr['id']))
    if not creators:self.label(strip,'Add your favourite creators to make this space your own.',11,bg=PANEL,fg=MUTED,wraplength=320).pack(pady=8)
-  greeting=tk.Frame(center,bg=BG); greeting.pack(fill='both',expand=True)
+  greeting=tk.Frame(center,bg=BG); greeting.pack(fill='both',expand=True); content=tk.Frame(greeting,bg=BG); content.place(relx=.5,rely=.45,anchor='center')
   home_logo=Image.open(BASE/('christmas_logo.png' if self.skin=='Christmas Classic' else 'bliss_logo.png' if self.skin=='Bliss' else 'logo.webp')).convert('RGBA')
   bounds=home_logo.getchannel('A').point(lambda a:255 if a>32 else 0).getbbox()
   if bounds:home_logo=home_logo.crop(bounds)
-  brand=tk.Label(greeting,bg=BG,bd=0); brand.pack(pady=(8,2))
-  self.quote_label=self.label(greeting,'',10,fg=MUTED,wraplength=380,justify='center'); self.quote_label.pack(pady=(0,4)); self.paint_quote()
-  def resize_brand(e):
-   im=home_logo.copy(); im.thumbnail((max(1,min(155,int(e.width*.17))),40),Image.Resampling.LANCZOS)
-   brand.photo=ImageTk.PhotoImage(im,master=brand); brand.configure(image=brand.photo)
-  greeting.bind('<Configure>',resize_brand,add='+')
-  self.lounge_preview(greeting)
+  if self.skin=='Obsidian':
+   content.destroy(); gc=MetalCanvas(greeting,bg=BG,highlightthickness=0); gc.pack(fill='both',expand=True)
+   brand=gc.create_image(0,0); quote=gc.create_text(0,0,text='',fill='#d8c49a',font=('Segoe UI',11),width=380,justify='center')
+   class QuoteProxy:
+    def winfo_exists(self):return gc.winfo_exists()
+    def configure(self,**kw):gc.itemconfigure(quote,text=kw.get('text',''),fill=kw.get('fg','#d8c49a'))
+   def layout_greeting(e):
+    x=e.width/2; y=e.height*.45; im=home_logo.copy(); im.thumbnail((max(1,min(620,int(e.width*.68))),max(1,int(e.height*.30))),Image.Resampling.LANCZOS)
+    gc.brand_photo=ImageTk.PhotoImage(alpha_brand(im),master=gc); gc.itemconfigure(brand,image=gc.brand_photo); gc.coords(brand,x,y-25); gc.coords(quote,x,y-25+gc.brand_photo.height()/2+34); gc.itemconfigure(quote,width=max(80,min(600,e.width-40)))
+   gc.bind('<Configure>',layout_greeting); self.quote_label=QuoteProxy(); self.paint_quote()
+  else:
+   brand=tk.Label(content,bg=BG,bd=0,highlightthickness=0); brand.pack()
+   def resize_brand(e):
+    im=home_logo.copy(); im.thumbnail((max(1,min(620,int(e.width*.68))),max(1,int(e.height*.30))),Image.Resampling.LANCZOS); brand.photo=ImageTk.PhotoImage(alpha_brand(im),master=brand); brand.configure(image=brand.photo)
+   greeting.bind('<Configure>',resize_brand,add='+')
+   self.quote_label=self.label(content,'',11,fg=MUTED,wraplength=380,justify='center'); self.quote_label.pack(pady=18); self.paint_quote()
 
  def lounge_preview(self,parent):
   c=tk.Canvas(parent,bg='#151b24',highlightthickness=1,highlightbackground='#343d48',height=230)
@@ -1644,18 +1667,10 @@ class App:
   c.bind('<Configure>',draw); c.bind('<Button-1>',move)
 
  def load_logo(self):
-  from PIL import ImageFont
   im=Image.open(BASE/('christmas_logo.png' if self.skin=='Christmas Classic' else 'bliss_logo.png' if self.skin=='Bliss' else 'logo.webp')).convert('RGBA')
   im.thumbnail((185,65),Image.Resampling.LANCZOS)
-  bounds=im.getchannel('A').point(lambda a:255 if a>32 else 0).getbbox()
-  if bounds:
-   try:font=ImageFont.truetype('segoeuib.ttf',11)
-   except OSError:font=ImageFont.load_default()
-   d=ImageDraw.Draw(im); box=d.textbbox((0,0),'ALPHA',font=font); tw=box[2]-box[0]; th=box[3]-box[1]
-   y=bounds[3]+2; canvas=Image.new('RGBA',(im.width,max(im.height,y+th+2))); canvas.alpha_composite(im)
-   ImageDraw.Draw(canvas).text((max(0,bounds[2]-tw),y-box[1]),'ALPHA',font=font,fill='#168bea')
-   im=canvas
-  self.logo=ImageTk.PhotoImage(im)
+  self.logo=ImageTk.PhotoImage(alpha_brand(im))
+
  def apply_skin(self,name):
   if name!='Obsidian':return
   self.skin=name; set_palette(name); self.d['settings']['skin']=name; self.save()
