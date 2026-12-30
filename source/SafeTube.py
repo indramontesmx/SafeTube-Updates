@@ -633,7 +633,7 @@ class App:
   self.header_clock=tk.Label(self.header,bg=BG,fg=FG,font=('Segoe UI',11),anchor='w',padx=0,pady=0)
   self.header_clock.pack(side='left',padx=(30,8))
   self.tick_header_clock()
-  self.account.attach(self.header)
+  self.account.attach(self.header,self)
   self.icon_btn(self.header,'Settings',self.settings).pack(side='right',padx=3); self.icon_btn(self.header,'Music/Sound',lambda:self.music.open()).pack(side='right',padx=3); self.icon_btn(self.header,'Add New Video',self.import_dialog).pack(side='right',padx=3)
   self.footer=TextureFrame(root,bg=BG); self.footer.pack(side='bottom',fill='x',padx=15,pady=(2,8))
   self.icon_btn(self.footer,'Close SafeTube',self.close).pack(side='right')
@@ -1368,6 +1368,7 @@ class App:
    for option in SORT_OPTIONS: menu.add_command(label=option,command=lambda o=option:change_sort(o))
    control.configure(menu=menu); control.pack(side='right'); self.label(heading,'Sort by',10,fg=MUTED).pack(side='right',padx=8)
   else: self.label(self.main,name,22).pack(anchor='w')
+  if name=='My Profile': self.profile_page(); return
   if name=='Updates': self.updates_page(); return
   if name=='Creators': self.creators_page(); return
   if name.startswith('Creator: '):
@@ -1696,6 +1697,18 @@ class App:
    except (RuntimeError,tk.TclError):pass
   threading.Thread(target=work,daemon=True).start()
   return label
+ def profile_page(self):
+  self.clear()
+  toolbar=TextureFrame(self.main,bg=BG); toolbar.pack(fill='x')
+  self.btn(toolbar,'‹  Back to Home',lambda:self.show('Home')).pack(side='left')
+  self.btn(toolbar,'Edit profile',self.account.edit).pack(side='right')
+  p=self.account.profile
+  header=TextureFrame(self.main,bg=BG); header.pack(fill='x',pady=(20,20))
+  self.creator_avatar(header,{'id':'account-'+p['id'],'avatar':self.account.avatar()},136,BG).pack(anchor='center',pady=(0,10))
+  self.label(header,p['display_name'],26,justify='center').pack(anchor='center')
+  self.label(header,p['safetube_id'],12,fg=MUTED).pack(anchor='center',pady=4)
+  self.label(header,'● Online' if self.account.online else '● Offline',11,fg='#36c775' if self.account.online else MUTED).pack(anchor='center',pady=4)
+  self.label(header,p.get('bio') or 'No biography added yet.',12,justify='center',wraplength=500).pack(anchor='center',pady=12)
  def creator_page(self,c):
   toolbar=TextureFrame(self.main,bg=BG); toolbar.pack(fill='x')
   self.btn(toolbar,'‹  Back to Creators',lambda:self.show('Creators')).pack(side='left')
