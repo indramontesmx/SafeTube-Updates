@@ -1496,26 +1496,73 @@ class App:
     avatar=self.creator_avatar(tile,creator,64,PANEL); avatar.pack(); name=self.label(tile,creator['name'],10,bg=PANEL,wraplength=100,justify='center'); name.pack(pady=(6,0))
     for widget in (avatar,name):widget.configure(cursor='hand2'); widget.bind('<Button-1>',lambda e,cr=creator:self.show('Creator: '+cr['id']))
    if not creators:self.label(strip,'Add your favourite creators to make this space your own.',11,bg=PANEL,fg=MUTED,wraplength=320).pack(pady=8)
-  greeting=tk.Frame(center,bg=BG); greeting.pack(fill='both',expand=True); content=tk.Frame(greeting,bg=BG); content.place(relx=.5,rely=.45,anchor='center')
+  greeting=tk.Frame(center,bg=BG); greeting.pack(fill='both',expand=True)
   home_logo=Image.open(BASE/('christmas_logo.png' if self.skin=='Christmas Classic' else 'bliss_logo.png' if self.skin=='Bliss' else 'logo.webp')).convert('RGBA')
   bounds=home_logo.getchannel('A').point(lambda a:255 if a>32 else 0).getbbox()
   if bounds:home_logo=home_logo.crop(bounds)
-  if self.skin=='Obsidian':
-   content.destroy(); gc=MetalCanvas(greeting,bg=BG,highlightthickness=0); gc.pack(fill='both',expand=True)
-   brand=gc.create_image(0,0); quote=gc.create_text(0,0,text='',fill='#d8c49a',font=('Segoe UI',11),width=380,justify='center')
-   class QuoteProxy:
-    def winfo_exists(self):return gc.winfo_exists()
-    def configure(self,**kw):gc.itemconfigure(quote,text=kw.get('text',''),fill=kw.get('fg','#d8c49a'))
-   def layout_greeting(e):
-    x=e.width/2; y=e.height*.45; im=home_logo.copy(); im.thumbnail((max(1,min(620,int(e.width*.68))),max(1,int(e.height*.30))),Image.Resampling.LANCZOS)
-    gc.brand_photo=ImageTk.PhotoImage(im,master=gc); gc.itemconfigure(brand,image=gc.brand_photo); gc.coords(brand,x,y-25); gc.coords(quote,x,y-25+im.height/2+34); gc.itemconfigure(quote,width=max(80,min(600,e.width-40)))
-   gc.bind('<Configure>',layout_greeting); self.quote_label=QuoteProxy(); self.paint_quote()
-  else:
-   brand=tk.Label(content,bg=BG,bd=0,highlightthickness=0); brand.pack()
-   def resize_brand(e):
-    im=home_logo.copy(); im.thumbnail((max(1,min(620,int(e.width*.68))),max(1,int(e.height*.30))),Image.Resampling.LANCZOS); brand.photo=ImageTk.PhotoImage(im,master=brand); brand.configure(image=brand.photo)
-   greeting.bind('<Configure>',resize_brand,add='+')
-   self.quote_label=self.label(content,'',11,fg=MUTED,wraplength=380,justify='center'); self.quote_label.pack(pady=18); self.paint_quote()
+  brand=tk.Label(greeting,bg=BG,bd=0); brand.pack(pady=(8,2))
+  self.quote_label=self.label(greeting,'',10,fg=MUTED,wraplength=380,justify='center'); self.quote_label.pack(pady=(0,4)); self.paint_quote()
+  def resize_brand(e):
+   im=home_logo.copy(); im.thumbnail((max(1,min(155,int(e.width*.17))),40),Image.Resampling.LANCZOS)
+   brand.photo=ImageTk.PhotoImage(im,master=brand); brand.configure(image=brand.photo)
+  greeting.bind('<Configure>',resize_brand,add='+')
+  self.lounge_preview(greeting)
+
+ def lounge_preview(self,parent):
+  c=tk.Canvas(parent,bg='#151b24',highlightthickness=1,highlightbackground='#343d48',height=230)
+  c.pack(fill='both',expand=True,padx=12,pady=(4,8))
+  pos=[3,5]; seated=[False]; geom={}
+  def draw(event=None):
+   c.delete('all')
+   W=c.winfo_width(); H=c.winfo_height()
+   if W<40 or H<40:return
+   scale=min(W/640,H/350); ox=W/2; oy=H*.24
+   def p(x,y,z=0):return (round(ox+(x-y)*24*scale),round(oy+(x+y)*12*scale-z*scale))
+   def poly(points,color,outline='#222a32'):
+    c.create_polygon([q for pt in points for q in p(*pt)],fill=color,outline=outline)
+   def block(x,y,w,d,h,top,front,side,z=0):
+    poly([(x,y,z+h),(x+w,y,z+h),(x+w,y+d,z+h),(x,y+d,z+h)],top)
+    poly([(x,y+d,z),(x+w,y+d,z),(x+w,y+d,z+h),(x,y+d,z+h)],front)
+    poly([(x+w,y,z),(x+w,y+d,z),(x+w,y+d,z+h),(x+w,y,z+h)],side)
+   poly([(0,0,0),(8,0,0),(8,8,0),(0,8,0)],'#8c7661')
+   poly([(0,0,0),(0,8,0),(0,8,96),(0,0,96)],'#465463')
+   poly([(0,0,0),(8,0,0),(8,0,96),(0,0,96)],'#344351')
+   for x in range(8):
+    for y in range(8):poly([(x,y,0),(x+1,y,0),(x+1,y+1,0),(x,y+1,0)],'#8b7764' if (x+y)%2 else '#937e69','#756454')
+   poly([(2,3,1),(6,3,1),(6,6,1),(2,6,1)],'#354e62','#587386')
+   block(2,.45,3.8,.65,20,'#71604e','#493c32','#574638')
+   block(2.5,.55,2.8,.22,42,'#35424b','#121b25','#222d37',20)
+   poly([(2.65,.79,24),(5.15,.79,24),(5.15,.79,57),(2.65,.79,57)],'#183b55','#66879b')
+   block(.5,2.6,1.4,3.5,17,'#54788d','#324f63','#3b5c71')
+   block(.5,2.6,.35,3.5,39,'#7294a6','#426477','#38566a')
+   block(.5,2.6,1.4,.35,28,'#7294a6','#426477','#38566a')
+   block(.5,5.75,1.4,.35,28,'#7294a6','#426477','#38566a')
+   block(3,6.3,3.3,1.2,17,'#54788d','#324f63','#3b5c71')
+   block(3,7.2,3.3,.3,39,'#7294a6','#426477','#38566a')
+   block(3.2,3.8,2,1.2,16,'#a68b68','#69523e','#7e654b')
+   block(6.8,.7,.7,.7,18,'#a58a6c','#6e5341','#81654c')
+   for dx,dy,z in [(0,0,30),(.2,.2,44),(-.2,.1,38)]:
+    X,Y=p(7.15+dx,1.05+dy,z); rr=9*scale;c.create_oval(X-rr,Y-rr,X+rr,Y+rr,fill='#4c805d',outline='#365c43')
+   X,Y=p(*pos); k=max(.4,scale)
+   c.create_oval(X-12*k,Y-5*k,X+12*k,Y+5*k,fill='#554a42',outline='')
+   c.create_rectangle(X-7*k,Y-15*k,X-1*k,Y,fill='#25323d',outline='')
+   c.create_rectangle(X+1*k,Y-15*k,X+7*k,Y,fill='#25323d',outline='')
+   c.create_rectangle(X-10*k,Y-35*k,X+10*k,Y-13*k,fill='#416f9c',outline='#243c55')
+   c.create_rectangle(X-8*k,Y-49*k,X+8*k,Y-33*k,fill='#d6ad8d',outline='#765b49')
+   c.create_rectangle(X-9*k,Y-53*k,X+9*k,Y-44*k,fill='#514236',outline='')
+   c.create_rectangle(X-5*k,Y-42*k,X-3*k,Y-39*k,fill='#20242a',outline='')
+   c.create_rectangle(X+3*k,Y-42*k,X+5*k,Y-39*k,fill='#20242a',outline='')
+   geom.update(scale=scale,ox=ox,oy=oy)
+   c.create_text(12,12,anchor='nw',text='SafeTube Lounge',fill='#dbe5ee',font=('Segoe UI',11,'bold'))
+   c.create_text(W-12,12,anchor='ne',text='LOCAL PREVIEW',fill='#91a5b8',font=('Segoe UI',9))
+   c.create_text(W/2,H-12,text='Click the floor to move your avatar',fill='#a9b8c5',font=('Segoe UI',9))
+  def move(e):
+   if not geom:return
+   k=geom['scale']; a=(e.x-geom['ox'])/(24*k); b=(e.y-geom['oy'])/(12*k)
+   x=int((a+b)/2); y=int((b-a)/2)
+   if 0<=x<8 and 0<=y<8 and (x,y) not in {(3,4),(4,4),(3,5),(4,5)}:
+    pos[:]=[x+.5,y+.5]; draw()
+  c.bind('<Configure>',draw); c.bind('<Button-1>',move)
 
  def load_logo(self):
   im=Image.open(BASE/('christmas_logo.png' if self.skin=='Christmas Classic' else 'bliss_logo.png' if self.skin=='Bliss' else 'logo.webp')); im.thumbnail((185,65)); self.logo=ImageTk.PhotoImage(im)
