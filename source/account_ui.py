@@ -217,6 +217,15 @@ class AccountGate:
             initials = "".join(part[0].upper() for part in name.split()[:2]) or "?"
             self.button.configure(text=initials + "  ●",
                                   fg="#50e49a" if self.online else "#c5c5c5")
+            if self.profile and hasattr(self, "app"):
+                avatar = self.avatar()
+                if avatar:
+                    photo = self.app.creator_photo({"id":"account-"+self.profile["id"],"avatar":avatar},36)
+                    self.button.configure(image=photo, compound="left", text=" ●")
+                    self.button.image = photo
+                else:
+                    self.button.configure(image="")
+                    self.button.image = None
 
     def toggle(self):
         try:
@@ -230,6 +239,8 @@ class AccountGate:
                 session = self.run(self.root, lambda: accounts.refresh(self.cached["refresh_token"]))
                 self.accept(session, self.profile)
             self.update_button()
+            if self.app.view == "My Profile":
+                self.app.show("My Profile")
         except Exception as exc:
             messagebox.showerror("SafeTube account", str(exc), parent=self.root)
 
