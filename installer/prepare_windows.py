@@ -8,7 +8,31 @@ def replace(a,b):
  s=s.replace(a,b,1)
 replace('VERSION="0.5.4"', 'VERSION="'+sys.argv[1]+'"')
 replace('root=tk.Tk(); root.withdraw()', 'root=tk.Tk(); root.withdraw(); root.iconbitmap(str(BASE/"SafeTube.ico"))')
-replace("    try:\n     req=urllib.request.Request('https://api.github.com/repos/indramontesmx/SafeTube-Updates/contents/latest.json?ref=main'", "    if getattr(sys,'frozen',False):\n     req=urllib.request.Request('https://github.com/indramontesmx/SafeTube-Updates/releases/latest/download/windows-update.json',headers={'User-Agent':'SafeTube/'+VERSION,'Cache-Control':'no-cache'})\n     with urllib.request.urlopen(req,timeout=15) as r: m=json.loads(r.read(65536))\n     if not re.fullmatch(r'\\d+\\.\\d+\\.\\d+',m['version']) or not re.fullmatch(r'[a-f0-9]{64}',m['sha256']):raise ValueError('Invalid update manifest')\n     self.update_queue.put(('checked',(m,automatic))); return\n    try:\n     req=urllib.request.Request('https://api.github.com/repos/indramontesmx/SafeTube-Updates/contents/latest.json?ref=main'")
+replace("    try:\n     req=urllib.request.Request('https://api.github.com/repos/indramontesmx/SafeTube-Updates/contents/latest.json?ref=main'", """    if getattr(sys,'frozen',False):
+     headers={'User-Agent':'SafeTube/'+VERSION,'Cache-Control':'no-cache','Accept':'application/vnd.github+json'}
+     base='https://github.com/indramontesmx/SafeTube-Updates/releases/'
+     candidates=[]
+     if self.d['settings'].get('include_prereleases',False):
+      req=urllib.request.Request('https://api.github.com/repos/indramontesmx/SafeTube-Updates/releases?per_page=100',headers=headers)
+      with urllib.request.urlopen(req,timeout=15) as r: releases=json.loads(r.read(8000000))
+      for release in releases:
+       tag=release.get('tag_name','')
+       if release.get('draft') or not re.fullmatch(r'windows-v[0-9]+[.][0-9]+[.][0-9]+',tag):continue
+       names={asset.get('name') for asset in release.get('assets',[])}
+       if 'windows-update.json' in names and 'SafeTube-Setup-'+tag[9:]+'-x64.exe' in names:
+        candidates.append((tuple(map(int,tag[9:].split('.'))),tag,bool(release.get('prerelease'))))
+     if candidates:
+      version,tag,pre=max(candidates)
+      url=base+'download/'+tag+'/windows-update.json'
+     else:
+      tag=None; pre=False; url=base+'latest/download/windows-update.json'
+     req=urllib.request.Request(url,headers=headers)
+     with urllib.request.urlopen(req,timeout=15) as r: m=json.loads(r.read(65536))
+     if not re.fullmatch(r'[0-9]+[.][0-9]+[.][0-9]+',m['version']) or not re.fullmatch(r'[a-f0-9]{64}',m['sha256']) or (tag and tag!='windows-v'+m['version']):raise ValueError('Invalid update manifest')
+     m['prerelease']=pre
+     self.update_queue.put(('checked',(m,automatic))); return
+    try:
+     req=urllib.request.Request('https://api.github.com/repos/indramontesmx/SafeTube-Updates/contents/latest.json?ref=main'""")
 replace("  if getattr(sys,'frozen',False):self.update_message('Automatic updates require the Python launcher installation.'); return\n","")
 replace("    with urllib.request.urlopen(UPDATE_ROOT+'versions/'", """    if getattr(sys,'frozen',False):
      url='https://github.com/indramontesmx/SafeTube-Updates/releases/download/windows-v'+m['version']+'/SafeTube-Setup-'+m['version']+'-x64.exe'
