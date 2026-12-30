@@ -657,7 +657,7 @@ class App:
   for key in ('home_view','all_videos_view'):
    st.setdefault(key,st.get('library_view','Wall'))
    if '--safe-start' in sys.argv:st[key]='Wall'
-  self.skin=self.d['settings'].get('skin','Midnight Graphite'); self.skin=self.skin if self.skin in SKINS else 'Midnight Graphite'; set_palette(self.skin); root.configure(bg=BG)
+  self.skin='Obsidian'; self.d['settings']['skin']=self.skin; set_palette(self.skin); root.configure(bg=BG)
   self.images=[]; self.thumb_cache=OrderedDict(); self.star_cache=OrderedDict(); self.active_canvas=None; self.token=0; self.view='Home'; self.query=''; self.search_mode='SafeTube Search'; self.search_drafts={}; self.discovery_sessions={}; self.quote_order=[]; self.quote_current=None; self.quote_phase="hold"; self.quote_since=time.monotonic(); self.quote_label=None; self.quote_opacity=1; self.quote_motto=True; self.quote_waiting_for_welcome=bool(self.d['settings']['welcome'] or self.d['settings'].get('startup_intro',True)); self.startup_pending=bool(self.d['settings'].get('startup_intro',True))
   self.account=AccountGate(root,DATA)
   if not self.account.gate():
@@ -1646,7 +1646,7 @@ class App:
  def load_logo(self):
   im=Image.open(BASE/('christmas_logo.png' if self.skin=='Christmas Classic' else 'bliss_logo.png' if self.skin=='Bliss' else 'logo.webp')); im.thumbnail((185,65)); self.logo=ImageTk.PhotoImage(im)
  def apply_skin(self,name):
-  if name not in SKINS:return
+  if name!='Obsidian':return
   self.skin=name; set_palette(name); self.d['settings']['skin']=name; self.save()
   self.root.configure(bg=BG)
   self.load_logo()
@@ -1668,7 +1668,7 @@ class App:
  def skins_page(self):
   self.label(self.main,'Choose a look for your library. Changes apply immediately and are saved.',11).pack(anchor='w',pady=(4,12))
   f=self.scroll(); f.grid_columnconfigure(0,weight=1); f.grid_columnconfigure(1,weight=1)
-  for i,(name,palette) in enumerate(SKINS.items()):
+  for i,(name,palette) in enumerate([('Obsidian',SKINS['Obsidian'])]):
    bg,panel,top,edge,accent=palette
    tile=tk.Frame(f,bg=panel,highlightbackground=accent if name==self.skin else edge,highlightthickness=1,padx=12,pady=10); tile.grid(row=i//2,column=i%2,sticky='nsew',padx=6,pady=6)
    preview=tk.Canvas(tile,width=260,height=115,bg=bg,highlightthickness=0); preview.pack(fill='x')
@@ -1680,7 +1680,7 @@ class App:
    preview.create_rectangle(100,10,210,21,fill=panel,outline=edge)
    for x in (59,125,191):
     im=ImageTk.PhotoImage(skin_surface(60,72,top,panel,5)); self.images.append(im); preview.create_image(x,32,image=im,anchor='nw'); preview.create_rectangle(x+4,37,x+56,76,fill=mix(panel,accent,.22),outline=''); preview.create_line(x+5,84,x+49,84,fill='#344b3a' if name=='Bliss' else '#eeeeef'); preview.create_line(x+5,94,x+33,94,fill=accent)
-   self.label(tile,name,15,bg=panel,fg='#344b3a' if name=='Bliss' else '#eeeeef').pack(anchor='w',pady=(8,2))
+   self.label(tile,'Classic' if name=='Obsidian' else name,15,bg=panel,fg='#344b3a' if name=='Bliss' else '#eeeeef').pack(anchor='w',pady=(8,2))
    button=self.btn(tile,'Applied' if name==self.skin else 'Apply skin',lambda n=name:self.apply_skin(n)); button.pack(anchor='e'); button.configure(state='disabled' if name==self.skin else 'normal',disabledforeground=MUTED)
  def discovery_creator_name(self,item):
   cid=item.get('channel_id',''); creator=self.creator_for({'channel':item.get('channel',''),'channel_url':'https://www.youtube.com/channel/'+cid if cid else ''})
