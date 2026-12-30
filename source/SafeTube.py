@@ -1827,7 +1827,7 @@ class App:
  def creator_categories(self):
   categories=self.d.setdefault('creator_categories',[{'id':k,'name':n,'icon':i} for k,n,i in (
    ('comedy','Comedy','😂'),('food','Food','🍴'),('sports','Sports','⚽'),('spirituality','Spirituality','☀'),('education','Education','🎓'),('art','Art','🎨'),('news','News','📰'),('music','Music','♫'),('gaming','Gaming','🎮'),('science','Science','🔬'),('technology','Technology','💻'),('fitness','Fitness','💪'),('film','Film','🎬'),('travel','Travel','✈'),('nature','Nature','🌿'),('history','History','🏛'))])
-  for k,n,i in (('kids','Kids','👶'),('entertainment','Entertainment','🍿')):
+  for k,n,i in (('kids','Kids','👶'),('entertainment','Entertainment','🍿'),('documentary','Documentary','📹')):
    if not any(x['id']==k or x['name'].casefold()==n.casefold() for x in categories):categories.append({'id':k,'name':n,'icon':i})
   return categories
  def edit_creator_categories(self,c):
@@ -1852,7 +1852,7 @@ class App:
    body.columnconfigure(0,weight=1); body.columnconfigure(1,weight=1)
   redraw()
   self.label(win,'Create a custom category',12).pack(pady=(10,4))
-  icons='😂 🍴 ⚽ ☀ 🎓 🎨 📰 ♫ 🎮 🔬 💻 💪 🎬 ✈ 🌿 🏛 ★ ♥ 📚 🐾 🚗 🔧 🏠 💡 🎭 🎸 🎤 🧘 🌎 🧠 💰 📷 🎯 🍎 ☕ 🏆 ⚙ ✎ 👶 🍿'.split()
+  icons='😂 🍴 ⚽ ☀ 🎓 🎨 📰 ♫ 🎮 🔬 💻 💪 🎬 ✈ 🌿 🏛 ★ ♥ 📚 🐾 🚗 🔧 🏠 💡 🎭 🎸 🎤 🧘 🌎 🧠 💰 📷 🎯 🍎 ☕ 🏆 ⚙ ✎ 👶 🍿 📹'.split()
   icon=tk.StringVar(value=icons[0]); palette=tk.Frame(win,bg=BG); palette.pack(padx=10)
   for i,symbol in enumerate(icons):
    tk.Radiobutton(palette,text=symbol,variable=icon,value=symbol,indicatoron=False,bg=PANEL,fg=FG,selectcolor=SELECT,activebackground=HOVER,activeforeground=FG,width=3,font=('Segoe UI Emoji',12)).grid(row=i//10,column=i%10,padx=1,pady=1)
