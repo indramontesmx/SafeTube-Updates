@@ -1428,7 +1428,7 @@ class App:
      with Image.open(io.BytesIO(item['image'])) as im:
       buf=io.BytesIO(); ImageOps.fit(im.convert('RGB'),(128,128)).save(buf,format='PNG'); avatar=base64.b64encode(buf.getvalue()).decode('ascii')
     except Exception:pass
-   url='https://www.youtube.com/channel/'+item['id']; self.d.setdefault('creators',[]).append({'id':uid(),'name':item['title'],'url':url,'channel_id':item['id'],'aliases':[url],'avatar':avatar})
+   url='https://www.youtube.com/channel/'+item['id']; self.d.setdefault('creators',[]).append({'id':uid(),'name':item['title'],'url':url,'channel_id':item['id'],'aliases':[url],'avatar':avatar,'subscriber_count':item.get('subscriber_count')})
   self.save(); button.configure(text='✓ Added',state='disabled'); self.import_toast('Added successfully')
  def show(self,name='Home',render_search=True):
   if render_search and name=='Discover' and self.search_mode in self.discovery_sessions:
@@ -1718,9 +1718,28 @@ class App:
  def creator_avatar(self,p,c,size=56,bg=None):
   bg=PANEL if bg is None else bg
   photo=self.creator_photo(c,size,bg); l=tk.Label(p,image=photo,bg=bg,bd=0); l.image=photo; return l
+ def sorted_saved_creators(self):
+  rows=list(self.d.get('creators',[]))
+  choice=self.d['settings'].get('saved_creator_sort','Alphabetical: A–Z')
+  if choice=='Recently added':return list(reversed(rows))
+  if choice=='Oldest added':return rows
+  if choice.startswith('Subscribers:'):
+   def key(c):
+    try:return (0,int(c['subscriber_count'])*(-1 if choice=='Subscribers: highest to lowest' else 1),c['name'].casefold())
+    except (KeyError,ValueError,TypeError):return (1,0,c['name'].casefold())
+   return sorted(rows,key=key)
+  return sorted(rows,key=lambda c:c['name'].casefold(),reverse=choice=='Alphabetical: Z–A')
  def creators_page(self):
   toolbar=TextureFrame(self.main,bg=BG); toolbar.pack(fill='x',pady=10)
   self.btn(toolbar,'+  Add new creator',self.add_creator).pack(side='right')
+  options=('Alphabetical: A–Z','Alphabetical: Z–A','Recently added','Oldest added','Subscribers: highest to lowest','Subscribers: lowest to highest')
+  current=self.d['settings'].get('saved_creator_sort',options[0])
+  def change_sort(value):
+   self.d['settings']['saved_creator_sort']=value; self.save(); self.show('Creators')
+  control=tk.Menubutton(toolbar,text=current+'  ▾',bg=PANEL,fg=FG,activebackground=HOVER,activeforeground=FG,relief='flat',padx=12,pady=7,cursor='hand2',font=('Segoe UI',10))
+  menu=tk.Menu(control,tearoff=False,bg=PANEL,fg=FG,activebackground=SELECT,activeforeground=FG,font=('Segoe UI',10))
+  for option in options:menu.add_command(label=option,command=lambda o=option:change_sort(o))
+  control.configure(menu=menu); control.pack(side='right',padx=8); self.label(toolbar,'Sort by',10,fg=MUTED).pack(side='right')
   mode=self.d['settings'].get('creators_view','List')
   def change(value):
    self.d['settings']['creators_view']=value; self.save(); self.show('Creators')
@@ -1732,13 +1751,13 @@ class App:
   canvas=MetalCanvas(self.main,bg=BG,highlightthickness=0,yscrollincrement=1)
   canvas.smooth_wheel=True; canvas.wheel_target=None; canvas.wheel_job=None
   sb=DarkScrollbar(self.main,orient='vertical',command=lambda *args:self.direct_scroll(canvas,*args)); sb.pack(side='right',fill='y'); canvas.pack(fill='both',expand=True); canvas.configure(yscrollcommand=sb.set); self.active_canvas=canvas
-  creators=sorted(self.d.get('creators',[]),key=lambda c:c['name'].casefold()); photos=[]; rows=[]
+  creators=self.sorted_saved_creators(); photos=[]; rows=[]
   rh=122
   for i,c in enumerate(creators):
    y=i*rh+5; tag=f'creator{i}'; rect=canvas.create_rectangle(5,y,10,y+112,fill=PANEL,outline=''); rows.append(rect)
    avatar=self.creator_photo(c,56,PANEL); photos.append(avatar); canvas.create_image(19,y+56,image=avatar,anchor='w',tags=tag)
    name=canvas.create_text(91,y+24,text=c['name'],fill=FG,font=('Segoe UI',16),anchor='w',tags=tag)
-   count,score=self.creator_stats(c); canvas.create_text(91,y+49,text=self.creator_count_text(count),fill=MUTED,font=('Segoe UI',10),anchor='w')
+   count,score=self.creator_stats(c); canvas.create_text(91,y+49,text=self.creator_count_text(count)+' · '+(subscriber_text(c['subscriber_count']) if c.get('subscriber_count') is not None else 'Subscribers unavailable'),fill=MUTED,font=('Segoe UI',10),anchor='w')
    if score:
     stars=self.cached_photo(self.star_cache,(score,15,PANEL,1),lambda:star_image(score,15,PANEL),512); photos.append(stars); canvas.create_image(91,y+76,image=stars,anchor='w'); canvas.create_text(91+stars.width()+8,y+76,text='S+' if score==5.5 else f'{score:g}',fill=RED if score>5 else GOLD,font=('Segoe UI',11),anchor='w')
    else: canvas.create_text(91,y+76,text='Unrated',fill=MUTED,font=('Segoe UI',11),anchor='w')
@@ -1760,7 +1779,7 @@ class App:
   canvas=MetalCanvas(self.main,bg=BG,highlightthickness=0,yscrollincrement=1)
   canvas.smooth_wheel=True; canvas.wheel_target=None; canvas.wheel_job=None
   sb=DarkScrollbar(self.main,orient='vertical',command=lambda *args:self.direct_scroll(canvas,*args)); sb.pack(side='right',fill='y'); canvas.pack(fill='both',expand=True); canvas.configure(yscrollcommand=sb.set); self.active_canvas=canvas
-  creators=sorted(self.d.get('creators',[]),key=lambda c:c['name'].casefold())
+  creators=self.sorted_saved_creators()
   stats=[self.creator_stats(c) for c in creators]; canvas.creator_photos=[]; canvas.grid_width=0
   def layout(e):
    if e.width<2:return
