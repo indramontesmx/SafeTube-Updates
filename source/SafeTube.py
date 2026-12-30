@@ -381,6 +381,12 @@ def fetch_duration(video_id):
    if info and info.get('id')==video_id and duration_seconds(info.get('duration')):return duration_label(info['duration'])
  except Exception:pass
  return ''
+def rental_badge(c,v,x,y,tags):
+ if not isinstance(v.get('rental_until'),(int,float)) or v['rental_until']<=time.time():return
+ item=c.create_text(x+5,y-4,text='R',anchor='sw',font=('Segoe UI',9,'bold'),fill='white',tags=tags)
+ bounds=c.bbox(item)
+ if bounds is None:return
+ a,b,d,e=bounds; bg=c.create_rectangle(a-4,b-2,d+4,e+2,fill='#151515',outline='',tags=tags); c.tag_lower(bg,item)
 def duration_badge(c,v,x,y,tags):
  text=duration_label(v.get('duration'))
  if not text:return
@@ -1295,7 +1301,10 @@ class App:
    if layout!='List':iw=w-16; ih=int(iw*9/16)
    im=photo(item,iw,ih)
    if im:visible.append(im); c.create_image(x+8,y+8,image=im,anchor='nw',tags=tag)
-   if im and kind=='video':duration_badge(c,item,x+8+iw,y+8+ih,tag)
+   if im and kind=='video':
+    duration_badge(c,item,x+8+iw,y+8+ih,tag)
+    saved=next((v for v in self.d['videos'] if v.get('youtube_id')==item['id']),None)
+    if saved:rental_badge(c,saved,x+8,y+8+ih,tag)
    tx=x+iw+20 if layout=='List' else x+8; ty=y+9 if layout=='List' else y+ih+15
    title=item['title']; titlefont=tkfont.Font(font=('Segoe UI',11,'bold')); limit=max(40,w-iw-120 if layout=='List' else w-16)
    lines=['']
@@ -2576,7 +2585,7 @@ class App:
    path=CACHE/(v['youtube_id']+'.jpg')
    try: stamp=path.stat().st_mtime_ns
    except OSError: stamp=None
-   k=(v['youtube_id'],stamp,w,h,side,TOP,PANEL,EDGE,self.d['settings'].get('thumbnail_gloss',True),duration_label(v.get('duration')))
+   k=(v['youtube_id'],stamp,w,h,side,TOP,PANEL,EDGE,self.d['settings'].get('thumbnail_gloss',True),duration_label(v.get('duration')),v.get('rental_until'))
    if k in cache: cache.move_to_end(k); return cache[k]
    tile=skin_surface(w,h,TOP,PANEL,12).copy();
    if self.skin=='Obsidian':tile.putalpha(tile.getchannel('A').point(lambda a:a//2))
@@ -2599,6 +2608,11 @@ class App:
    if label:
     from PIL import ImageFont
     font=ImageFont.truetype('segoeui.ttf',max(10,w//45)) if os.name=='nt' else ImageFont.load_default(); box=d.textbbox((0,0),label,font=font); tw=box[2]-box[0]; th=box[3]-box[1]; xx=iw+4-tw; yy=ih+4-th; d.rounded_rectangle((xx-4,yy-3,iw+7,ih+7),radius=3,fill='#151515'); d.text((xx,yy-box[1]),label,font=font,fill='white')
+   if isinstance(v.get('rental_until'),(int,float)) and v['rental_until']>time.time():
+    from PIL import ImageFont
+    font=ImageFont.truetype('segoeui.ttf',max(10,w//45)) if os.name=='nt' else ImageFont.load_default()
+    box=d.textbbox((0,0),'R',font=font); tw=box[2]-box[0]; th=box[3]-box[1]; yy=ih+4-th
+    d.rounded_rectangle((9,yy-3,17+tw,ih+7),radius=3,fill='#151515'); d.text((13,yy-box[1]),'R',font=font,fill='white')
    if side:
     shift=int(h*.09); tile=tile.transform((w,h+shift),Image.Transform.AFFINE,(1,0,0,-side*shift/max(1,w),1,-shift if side<0 else 0),Image.Resampling.BICUBIC)
    photo=ImageTk.PhotoImage(tile); cache[k]=photo
@@ -2704,6 +2718,7 @@ class App:
      path=CACHE/(v['youtube_id']+'.jpg'); key=(str(path),path.stat().st_mtime_ns,112,'list'); photo=self.cached_photo(self.thumb_cache,key,lambda:thumbnail_gloss(ImageOps.pad(Image.open(path).convert('RGB'),(112,63),color='#19191f'),4,self.d['settings'].get('thumbnail_gloss',True)),384); photos[i]=photo; c.create_image(10,y+6,image=photo,anchor='nw',tags=tag)
     except Exception:pass
     duration_badge(c,v,122,y+69,tag)
+    rental_badge(c,v,10,y+69,tag)
     c.create_text(138,y+10,text=v['title'],width=max(80,w-320),anchor='nw',fill=FG,font=('Segoe UI',11,'bold'),tags=tag)
     creator=self.creator_for(v)
     if creator:c.create_text(138,y+60,text=creator['name'],anchor='sw',fill=MUTED,font=('Segoe UI',10),tags=tag)
@@ -2867,6 +2882,7 @@ class App:
       photo=self.thumb_cache[key]; self.thumb_cache.move_to_end(key); card['photo']=photo; c.itemconfigure(img,image=photo); c.itemconfigure(ph,state='hidden')
      elif key not in jobs:waiting[key]=None
      duration_badge(c,v,x+(width+thumb_width)//2,y+ih,tags)
+     rental_badge(c,v,x+(width-thumb_width)//2,y+ih,tags)
      title=wrap(v['title'],title_font,width,2)
      c.create_text(x,y+ih+8,text=title,anchor='nw',fill=FG,font=title_font,tags=tags)
      creator=self.creator_for(v); cy=y+ih+title_font.metrics('linespace')*2+12
