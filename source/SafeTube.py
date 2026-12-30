@@ -1774,6 +1774,70 @@ class App:
   for mode in ('All friends','Online','Pending','Blocked'):
    self.btn(filters,mode+(f' ({pending})' if mode=='Pending' and pending else ''),lambda m=mode:render(m)).pack(side='left',padx=3)
   render(getattr(self,'social_filter','All friends'))
+ def render_video_shelf(self,parent,items,on_open):
+  canvas=tk.Canvas(parent,bg='#101216',height=118,highlightthickness=0)
+  canvas.pack(fill='x',pady=(3,12))
+  items=sorted(items,key=lambda x:(x['position'],x['id']))
+  colors=[]; photos={}
+  for v in items:
+   try:
+    with Image.open(CACHE/(v['youtube_id']+'.jpg')) as im:
+     rgb=im.convert('RGB').resize((1,1)).getpixel((0,0))
+     colors.append('#%02x%02x%02x'%tuple(max(45,min(200,c)) for c in rgb))
+   except Exception: colors.append(('#735247','#385c77','#8b794e','#45484e','#67705a','#68516c')[len(colors)%6])
+  state={'active':-1,'popup':None,'step':22,'offset':0}
+  def hide():
+   if state['popup'] is not None:
+    state['popup'].destroy(); state['popup']=None
+   state['active']=-1
+   draw()
+  def draw(event=None):
+   canvas.delete('all')
+   w=max(1,canvas.winfo_width())
+   step=max(14,min(28,(w-20)//max(1,len(items))))
+   state['step']=step
+   canvas.create_rectangle(4,8,w-4,110,fill='#18191d',outline='#41444a',width=4)
+   for i,v in enumerate(items):
+    x=10+i*step-state['offset']
+    if x+step<8 or x>w-8: continue
+    if i==state['active']: continue
+    canvas.create_rectangle(x,13,x+step-2,98,fill=colors[i],outline='#111216')
+    canvas.create_line(x+2,15,x+2,96,fill='#a0a0a0')
+    canvas.create_text(x+step/2,55,text=v['title'][:19],angle=90,fill='white',font=('Segoe UI',7))
+   canvas.create_rectangle(4,98,w-4,110,fill='#383a40',outline='#555861')
+  def hover(event):
+   i=(event.x-10+state['offset'])//state['step']
+   if not (0<=i<len(items) and 12<=event.y<=98):
+    if state['active']!=-1: hide()
+    return
+   if i==state['active']: return
+   hide(); state['active']=i; draw()
+   v=items[i]
+   popup=tk.Toplevel(canvas); popup.overrideredirect(True); popup.attributes('-topmost',True)
+   popup.configure(bg='#24272d',highlightthickness=1,highlightbackground='#727782')
+   state['popup']=popup
+   width=260
+   if i not in photos: photos[i]=self.hero_thumbnail(popup,v,width,canvas_only=True)
+   photo=photos[i]
+   if photo:
+    l=tk.Label(popup,image=photo,bg='#24272d',bd=0); l.image=photo; l.pack()
+   else: tk.Label(popup,text='▶',font=('Segoe UI',32),bg='#24272d',fg='white',width=12,height=3).pack()
+   tk.Label(popup,text=v['title'],wraplength=248,justify='left',bg='#24272d',fg='white',font=('Segoe UI',11,'bold')).pack(fill='x',padx=6,pady=4)
+   tk.Label(popup,text=v.get('creator','')+'  '+v.get('duration',''),wraplength=248,bg='#24272d',fg='#bbbbbb').pack(pady=3)
+   popup.update_idletasks()
+   x=max(0,min(canvas.winfo_screenwidth()-width,canvas.winfo_rootx()+10+i*state['step']-state['offset']-width//2))
+   y=max(0,canvas.winfo_rooty()-popup.winfo_reqheight()-5)
+   popup.geometry(f'+{x}+{y}')
+  def scroll(event):
+   hide()
+   state['offset']=max(0,min(max(0,len(items)*state['step']-canvas.winfo_width()+20),state['offset']+(-1 if event.delta>0 else 1)*state['step']*3))
+   draw(); return 'break'
+  canvas.bind('<Configure>',draw)
+  canvas.bind('<Motion>',hover)
+  canvas.bind('<Leave>',lambda e:hide())
+  canvas.bind('<MouseWheel>',scroll)
+  canvas.bind('<Button-1>',lambda e:on_open(items[state['active']]) if state['active']>=0 else None)
+  canvas.bind('<Destroy>',lambda e:state['popup'].destroy() if state['popup'] is not None and state['popup'].winfo_exists() else None)
  def profile_page(self):
   self.clear()
   toolbar=TextureFrame(self.main,bg=BG); toolbar.pack(fill='x')
