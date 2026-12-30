@@ -1827,7 +1827,7 @@ class App:
  def creator_categories(self):
   categories=self.d.setdefault('creator_categories',[{'id':k,'name':n,'icon':i} for k,n,i in (
    ('comedy','Comedy','😂'),('food','Food','🍴'),('sports','Sports','⚽'),('spirituality','Spirituality','☀'),('education','Education','🎓'),('art','Art','🎨'),('news','News','📰'),('music','Music','♫'),('gaming','Gaming','🎮'),('science','Science','🔬'),('technology','Technology','💻'),('fitness','Fitness','💪'),('film','Film','🎬'),('travel','Travel','✈'),('nature','Nature','🌿'),('history','History','🏛'))])
-  for k,n,i in (('kids','Kids','👶'),('entertainment','Entertainment','🍿'),('documentary','Documentary','📹'),('pranks','Pranks','🤡')):
+  for k,n,i in (('kids','Kids','👶'),('entertainment','Entertainment','🍿'),('documentary','Documentary','📹'),('pranks','Pranks','🤡'),('vlog','Vlog','🎥')):
    if not any(x['id']==k or x['name'].casefold()==n.casefold() for x in categories):categories.append({'id':k,'name':n,'icon':i})
   return categories
  def edit_creator_categories(self,c):
@@ -1853,7 +1853,7 @@ class App:
    checks.columnconfigure(0,weight=1); checks.columnconfigure(1,weight=1)
   redraw()
   self.label(body,'Create a custom category',12).pack(pady=(10,4))
-  icons='😂 🍴 ⚽ ☀ 🎓 🎨 📰 ♫ 🎮 🔬 💻 💪 🎬 ✈ 🌿 🏛 ★ ♥ 📚 🐾 🚗 🔧 🏠 💡 🎭 🎸 🎤 🧘 🌎 🧠 💰 📷 🎯 🍎 ☕ 🏆 ⚙ ✎ 👶 🍿 📹 🤡'.split()
+  icons='😂 🍴 ⚽ ☀ 🎓 🎨 📰 ♫ 🎮 🔬 💻 💪 🎬 ✈ 🌿 🏛 ★ ♥ 📚 🐾 🚗 🔧 🏠 💡 🎭 🎸 🎤 🧘 🌎 🧠 💰 📷 🎯 🍎 ☕ 🏆 ⚙ ✎ 👶 🍿 📹 🤡 🎥'.split()
   icon=tk.StringVar(value=icons[0]); palette=tk.Frame(body,bg=BG); palette.pack(padx=10)
   for i,symbol in enumerate(icons):
    tk.Radiobutton(palette,text=symbol,variable=icon,value=symbol,indicatoron=False,bg=PANEL,fg=FG,selectcolor=SELECT,activebackground=HOVER,activeforeground=FG,width=3,font=('Segoe UI Emoji',12)).grid(row=i//10,column=i%10,padx=1,pady=1)
@@ -3780,7 +3780,7 @@ class App:
    self.d['settings']['dismissed_update_version']=m['version']; self.save(); self.dismiss_update_notice()
   def yes():
    if not self.update_busy: self.install_update()
-  self.btn(buttons,'No',no).pack(side='left',padx=8); self.btn(buttons,'Yes',yes).pack(side='left',padx=8)
+  self.btn(buttons,'Yes',yes).pack(side='left',padx=8); self.btn(buttons,'No',no).pack(side='left',padx=8)
   self.label(b,'SafeTube will automatically restart.',9,bg=PANEL,fg=MUTED).pack(pady=(8,0))
   def slide(i=0):
    if getattr(self,'update_notice',None) is not b:return
