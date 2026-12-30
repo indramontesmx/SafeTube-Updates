@@ -78,7 +78,8 @@ class AccountGate:
         win.title("SafeTube account")
         win.configure(bg=BG)
         win.resizable(False, False)
-        win.geometry("460x590")
+        win.geometry("460x640")
+        win.update_idletasks()
         win.grab_set()
         result = [False]
         body = tk.Frame(win, bg=BG, padx=28, pady=20)
@@ -187,6 +188,8 @@ class AccountGate:
             button("Send recovery code",lambda: action(send))
             button("Back to sign in",login_screen)
         def login_screen():
+            if busy[0] and not win.winfo_exists():
+                return
             clear("Sign in to your account")
             email = field("Email")
             password = field("Password",True)
@@ -201,3 +204,66 @@ class AccountGate:
         login_screen()
         self.root.wait_window(win)
         return result[0]
+
+    def attach(self, parent):
+        self.button = tk.Button(parent, command=self.menu, bg="#285a91",
+                                fg="white", relief="flat", font=("Segoe UI", 11, "bold"),
+                                padx=12, pady=5)
+        self.button.pack(side="right", padx=(8, 3))
+        self.update_button()
+
+    def update_button(self):
+        if self.button:
+            name = self.profile.get("display_name", "Account") if self.profile else "Account"
+            initials = "".join(part[0].upper() for part in name.split()[:2]) or "?"
+            self.button.configure(text=initials + "  ●",
+                                  fg="#50e49a" if self.online else "#c5c5c5")
+
+    def toggle(self):
+        try:
+            if self.online:
+                self.storage.save(self.session, self.profile, False)
+                self.cached = self.storage.load()
+                self.session = None
+                self.online = False
+            else:
+                self.cached = self.storage.load()
+                session = self.run(self.root, lambda: accounts.refresh(self.cached["refresh_token"]))
+                self.accept(session, self.profile)
+            self.update_button()
+        except Exception as exc:
+            messagebox.showerror("SafeTube account", str(exc), parent=self.root)
+
+    def sign_out(self):
+        if not messagebox.askyesno("Sign out", "Sign out and close SafeTube? Your local library will be kept.", parent=self.root):
+            return
+        try:
+            if self.online and self.session:
+                self.run(self.root, lambda: accounts.logout(self.session["access_token"]))
+        except accounts.AccountError:
+            pass
+        try:
+            self.storage.clear()
+        except OSError as exc:
+            messagebox.showerror("Sign out", str(exc), parent=self.root)
+            return
+        self.root.event_generate("<<SafeTubeSignOut>>")
+
+    def menu(self):
+        if not self.profile:
+            return
+        menu = tk.Menu(self.root, tearoff=False)
+        menu.add_command(label=self.profile["display_name"], state="disabled")
+        menu.add_command(label=self.profile["safetube_id"], state="disabled")
+        menu.add_separator()
+        menu.add_command(label="Online — go offline" if self.online else "Offline — go online", command=self.toggle)
+        def copy_id():
+            self.root.clipboard_clear()
+            self.root.clipboard_append(self.profile["safetube_id"])
+        menu.add_command(label="Copy SafeTube ID", command=copy_id)
+        menu.add_separator()
+        menu.add_command(label="Sign out", command=self.sign_out)
+        try:
+            menu.tk_popup(self.button.winfo_rootx(), self.button.winfo_rooty()+self.button.winfo_height())
+        finally:
+            menu.grab_release()
