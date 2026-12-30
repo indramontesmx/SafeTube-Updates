@@ -1740,6 +1740,7 @@ class App:
    if p.get('relationship')=='friend': self.label(h,'● Online' if presence.get(p['id']) else '● Offline',11,fg=MUTED).pack()
    controls=TextureFrame(h,bg=BG); controls.pack(pady=10)
    buttons(p,controls)
+   self.video_shelves(self.main,p['id'],False,lambda:visit(p))
   def buttons(p,parent):
    rel=p.get('relationship','')
    choices={'friend':[('Remove friend','remove'),('Block','block')],'incoming':[('Accept','accept'),('Decline','decline'),('Block','block')],'outgoing':[('Cancel request','cancel'),('Block','block')],'blocked':[('Unblock','unblock')]}.get(rel,[('Add Friend','send'),('Block','block')])
@@ -1838,6 +1839,88 @@ class App:
   canvas.bind('<MouseWheel>',scroll)
   canvas.bind('<Button-1>',lambda e:on_open(items[state['active']]) if state['active']>=0 else None)
   canvas.bind('<Destroy>',lambda e:state['popup'].destroy() if state['popup'] is not None and state['popup'].winfo_exists() else None)
+ def video_shelves(self,parent,owner,editable,reload):
+  import accounts
+  from tkinter import simpledialog
+  if not self.account.online: return
+  bar=TextureFrame(parent,bg=BG); bar.pack(fill='x',pady=(6,3))
+  self.label(bar,'Video Shelves',18).pack(side='left')
+  def run(fn):
+   token=self.account.access()
+   return self.account.run(self.root,lambda:fn(token))
+  def change(fn):
+   try: run(fn); reload()
+   except Exception as exc: messagebox.showerror('Video Shelves',str(exc),parent=self.root)
+  def settings(shelf=None):
+   title=simpledialog.askstring('Video Shelf','Shelf name',initialvalue=shelf['title'] if shelf else '',parent=self.root)
+   if not title or not title.strip(): return
+   visibility=simpledialog.askstring('Visibility','Enter friends, public or private',initialvalue=shelf['visibility'] if shelf else 'friends',parent=self.root)
+   if visibility is None:return
+   visibility=visibility.strip().lower()
+   if visibility not in ('friends','public','private') or len(title.strip())>80:
+    messagebox.showerror('Video Shelf','Use a valid visibility and a name up to 80 characters.'); return
+   change(lambda t:accounts.edit_shelf(t,shelf['id'],title.strip(),visibility) if shelf else accounts.create_shelf(t,owner,title.strip(),visibility))
+  if editable:self.btn(bar,'Create shelf',settings).pack(side='right')
+  try: shelves=run(lambda t:accounts.get_shelves(t,owner))
+  except Exception as exc:
+   self.label(parent,str(exc),11,fg=MUTED).pack(); return
+  if not shelves:self.label(parent,'No visible shelves yet.',11,fg=MUTED).pack(pady=6)
+  def manage(shelf):
+   win=tk.Toplevel(self.root); win.title('Manage '+shelf['title']); win.geometry('680x520'); win.configure(bg=BG)
+   win.grab_set()
+   items=sorted(shelf.get('shelf_videos',[]),key=lambda v:(v['position'],v['id']))
+   self.label(win,'On this shelf',14).pack(anchor='w',padx=12)
+   current=tk.Listbox(win,height=7,bg=PANEL,fg=FG,exportselection=False); current.pack(fill='both',expand=True,padx=12)
+   for v in items:current.insert('end',v['title'])
+   def finish(fn):
+    try:run(fn); win.destroy(); reload()
+    except Exception as exc:messagebox.showerror('Video Shelf',str(exc),parent=win)
+   def remove():
+    sel=current.curselection()
+    if sel:finish(lambda t:accounts.remove_shelf_video(t,items[sel[0]]['id']))
+   def move(delta):
+    sel=current.curselection()
+    if not sel:return
+    i=sel[0]; j=i+delta
+    if not 0<=j<len(items):return
+    items[i],items[j]=items[j],items[i]
+    def update(t):
+     for n,v in enumerate(items):accounts.move_shelf_video(t,v['id'],n)
+    finish(update)
+   controls=TextureFrame(win,bg=BG); controls.pack(fill='x',padx=12)
+   for label,fn in [('Remove',remove),('Move up',lambda:move(-1)),('Move down',lambda:move(1))]:self.btn(controls,label,fn).pack(side='left',padx=3)
+   self.label(win,'Add from your library',14).pack(anchor='w',padx=12)
+   query=tk.StringVar(); entry=tk.Entry(win,textvariable=query); entry.pack(fill='x',padx=12)
+   library=tk.Listbox(win,height=8,bg=PANEL,fg=FG,exportselection=False); library.pack(fill='both',expand=True,padx=12)
+   available=[]
+   def filter_v(*args):
+    available[:]=[v for v in self.d['videos'] if v['youtube_id'] not in {x['youtube_id'] for x in items} and query.get().lower() in v.get('title','').lower()]
+    library.delete(0,'end')
+    for v in available:library.insert('end',v.get('title',v['youtube_id']))
+   query.trace_add('write',filter_v); filter_v()
+   def add():
+    sel=library.curselection()
+    if not sel:return
+    v=available[sel[0]]
+    data={'youtube_id':v['youtube_id'],'title':v.get('title') or v['youtube_id'],'creator':v.get('channel') or '','duration':str(v.get('duration') or '')}
+    finish(lambda t:accounts.add_shelf_video(t,shelf['id'],data,max([x['position'] for x in items]+[-1])+1))
+   self.btn(win,'Add selected video',add).pack(pady=8)
+  def open_video(v):
+   existing=next((x for x in self.d['videos'] if x['youtube_id']==v['youtube_id']),None)
+   if existing:self.video(existing);return
+   url='https://www.youtube.com/watch?v='+v['youtube_id']
+   if messagebox.askyesno('Video Shelf',v['title']+'\\n\\nOpen on YouTube?',parent=self.root):self.watch({'url':url})
+  for shelf in shelves:
+   row=TextureFrame(parent,bg=BG); row.pack(fill='x')
+   self.label(row,shelf['title'],13).pack(side='left')
+   if editable:
+    self.label(row,shelf['visibility'].title(),10,fg=MUTED).pack(side='left',padx=8)
+    self.btn(row,'Manage',lambda s=shelf:manage(s)).pack(side='right')
+    self.btn(row,'Edit',lambda s=shelf:settings(s)).pack(side='right',padx=3)
+    def delete(s=shelf):
+     if messagebox.askyesno('Delete shelf','Delete '+s['title']+'? Your library will be kept.',parent=self.root):change(lambda t:accounts.delete_shelf(t,s['id']))
+    self.btn(row,'Delete',delete).pack(side='right',padx=3)
+   self.render_video_shelf(parent,shelf.get('shelf_videos',[]),open_video)
  def profile_page(self):
   self.clear()
   toolbar=TextureFrame(self.main,bg=BG); toolbar.pack(fill='x')
@@ -1850,6 +1933,7 @@ class App:
   self.label(header,p['safetube_id'],12,fg=MUTED).pack(anchor='center',pady=4)
   self.label(header,'● Online' if self.account.online else '● Offline',11,fg='#36c775' if self.account.online else MUTED).pack(anchor='center',pady=4)
   self.label(header,p.get('bio') or 'No biography added yet.',12,justify='center',wraplength=500).pack(anchor='center',pady=12)
+  self.video_shelves(self.main,p['id'],True,lambda:self.show('My Profile'))
  def creator_page(self,c):
   toolbar=TextureFrame(self.main,bg=BG); toolbar.pack(fill='x')
   self.btn(toolbar,'‹  Back to Creators',lambda:self.show('Creators')).pack(side='left')
