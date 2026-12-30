@@ -1829,7 +1829,7 @@ class App:
    ('comedy','Comedy','😂'),('food','Food','🍴'),('sports','Sports','⚽'),('spirituality','Spirituality','☀'),('education','Education','🎓'),('art','Art','🎨'),('news','News','📰'),('music','Music','♫'),('gaming','Gaming','🎮'),('science','Science','🔬'),('technology','Technology','💻'),('fitness','Health & Fitness','💪'),('film','Film','🎬'),('travel','Travel','✈'),('nature','Nature','🌿'),('history','History','🏛'))])
   for category in categories:
    if category['id']=='fitness':category['name']='Health & Fitness'
-  for k,n,i in (('kids','Kids','👶'),('entertainment','Entertainment','🍿'),('documentary','Documentary','📹'),('pranks','Pranks','🤡'),('vlog','Vlog','🎥'),('mental_health','Mental Health','🧠'),('therapy','Therapy','💬'),('conspiracy_theory','Conspiracy Theory','👁')):
+  for k,n,i in (('kids','Kids','👶'),('entertainment','Entertainment','🍿'),('documentary','Documentary','📹'),('pranks','Pranks','🤡'),('vlog','Vlog','🎥'),('mental_health','Mental Health','🧠'),('therapy','Therapy','💬'),('conspiracy_theory','Conspiracy Theory','👁'),('occult_knowledge','Occult Knowledge','🔮')):
    if not any(x['id']==k or x['name'].casefold()==n.casefold() for x in categories):categories.append({'id':k,'name':n,'icon':i})
   return categories
  def edit_creator_categories(self,c):
