@@ -1901,6 +1901,13 @@ class App:
    b=self.btn(toolbar,value,lambda v=value:change(v)); b.pack(side='left',padx=(0,4))
    if mode==value:
     b.configure(bg=SELECT); b.bind('<Leave>',lambda e,b=b:b.configure(bg=SELECT))
+  def toggle_hover_source():
+   settings=self.d['settings']; settings['creator_hover_source']='library' if settings.get('creator_hover_source','youtube')=='youtube' else 'youtube'
+   self.creator_hover_close(); self.save(); self.show('Creators')
+  source=self.d['settings'].get('creator_hover_source','youtube')
+  source_btn=self.btn(toolbar,'▣' if source=='library' else '▶',toggle_hover_source)
+  source_btn.pack(side='left',padx=(4,0))
+  self.label(toolbar,'SafeTube View' if source=='library' else 'YouTube View',10,fg=MUTED).pack(side='left',padx=6)
   if mode=='Spotlight View':return self.creators_spotlight_grid()
   canvas=MetalCanvas(self.main,bg=BG,highlightthickness=0,yscrollincrement=1)
   canvas.smooth_wheel=True; canvas.wheel_target=None; canvas.wheel_job=None
@@ -1938,6 +1945,7 @@ class App:
    popup.destroy(); self.creator_hover_popup=None
   self.creator_hover_id=None
  def creator_hover_prepare(self,c,urgent=False):
+  if self.d['settings'].get('creator_hover_source','youtube')=='library':return
   from concurrent.futures import ThreadPoolExecutor
   if not hasattr(self,'creator_hover_pool'):
    self.creator_hover_pool=ThreadPoolExecutor(max_workers=3)
@@ -1983,32 +1991,66 @@ class App:
   count,score=self.creator_stats(c)
   self.label(panel,self.creator_count_text(count),10,bg=PANEL,fg=MUTED).pack(pady=3)
   self.creator_rating_widget(panel,score,16,PANEL).pack()
-  video=MetalCanvas(panel,bg=PANEL,width=288,height=235,highlightthickness=0); video.pack(pady=(8,0))
-  video.glass_panel(0,0,288,235,'preview')
-  status=video.create_text(144,105,text='Loading a video…',fill=MUTED,width=260,justify='center')
+  library_mode=self.d['settings'].get('creator_hover_source','youtube')=='library'
+  saved=[v for v in self.d['videos'] if self.creator_for(v)==c] if library_mode else []
+  video=None
+  if not library_mode or saved:
+   video=MetalCanvas(panel,bg=PANEL,width=288,height=224,highlightthickness=0); video.pack(pady=(8,0))
+   video.glass_panel(0,0,288,224,'preview')
+   status=video.create_text(144,105,text='Loading a video…',fill=MUTED,width=260,justify='center')
   w.update_idletasks(); px,py=canvas.winfo_pointerxy(); ww,hh=w.winfo_reqwidth(),w.winfo_reqheight()
   x=px+18 if px+18+ww<self.root.winfo_screenwidth() else px-ww-18
   y=max(0,min(py-40,self.root.winfo_screenheight()-hh-45))
   w.geometry(f'+{max(0,x)}+{y}'); w.deiconify()
-  self.creator_hover_prepare(c,True)
-  def poll():
-   if self.creator_hover_popup is not w:return
-   ready=self.creator_hover_ready.get(c['id'])
-   if c['id'] in self.creator_hover_pending or not ready:self.root.after(40,poll); return
-   _,items,error=ready
+  def render(item,saved_video=None):
    video.delete(status)
-   if error:video.create_text(144,105,text=error,fill=MUTED,width=260,justify='center'); return
-   choices=[v for v in items if v['id']!=self.creator_hover_last.get(c['id'])] or items
-   item=random.choice(choices); self.creator_hover_last[c['id']]=item['id']
    try:
-    im=ImageOps.fit(Image.open(io.BytesIO(item['image'])).convert('RGB'),(272,153)); video.photo=ImageTk.PhotoImage(im); video.create_image(8,8,image=video.photo,anchor='nw',tags='play')
+    source=CACHE/(saved_video['youtube_id']+'.jpg') if saved_video else io.BytesIO(item['image'])
+    with Image.open(source) as im: photo=ImageOps.fit(im.convert('RGB'),(272,153))
+    video.photo=ImageTk.PhotoImage(photo); video.create_image(8,8,image=video.photo,anchor='nw',tags='play')
    except Exception:pass
-   video.create_text(10,169,text=item['title'],width=268,anchor='nw',fill=FG,font=('Segoe UI',10,'bold'),tags='play')
-   video.create_text(10,218,text='YouTube · '+duration_label(item.get('duration','')),anchor='w',fill=MUTED,tags='play')
+   duration=duration_label(item.get('duration',''))
+   if duration:
+    label=video.create_text(276,157,text=duration,anchor='se',fill='white',font=('Segoe UI',9,'bold'),tags='play')
+    bounds=video.bbox(label)
+    if bounds:
+     rect=video.create_rectangle(bounds[0]-3,bounds[1]-1,bounds[2]+3,bounds[3]+1,fill='#101010',outline='',tags='play'); video.tag_lower(rect,label)
+   font=tkfont.Font(root=self.root,family='Segoe UI',size=10,weight='bold')
+   remaining=' '.join(item.get('title','').split()); lines=[]
+   for index in range(2):
+    if not remaining:break
+    if font.measure(remaining)<=268:lines.append(remaining); remaining=''; break
+    n=1
+    while n<len(remaining) and font.measure(remaining[:n+1]+('...' if index==1 else ''))<=268:n+=1
+    if index==0:
+     split=remaining.rfind(' ',0,n+1)
+     if split>0:n=split
+    lines.append(remaining[:n].rstrip()+('...' if index==1 else '')); remaining=remaining[n:].lstrip()
+   video.create_text(10,169,text='\n'.join(lines),anchor='nw',fill=FG,font=font,tags='play')
+   views=discovery_stats(item).split(' · ')[0] if item.get('view_count') is not None else 'Views unavailable'
+   video.create_text(10,213,text=views,anchor='w',fill=MUTED,font=('Segoe UI',9),tags='play')
    def visit(e):
-    self.creator_hover_close(); self.discovery_preview(item,upgrade=True)
+    self.creator_hover_close()
+    if saved_video:self.video(saved_video)
+    else:self.discovery_preview(item,upgrade=True)
    video.bind('<Button-1>',visit); video.configure(cursor='hand2')
-  poll()
+  if library_mode:
+   if saved:
+    if not hasattr(self,'creator_hover_library_last'):self.creator_hover_library_last={}
+    choices=[v for v in saved if v['id']!=self.creator_hover_library_last.get(c['id'])] or saved
+    item=random.choice(choices); self.creator_hover_library_last[c['id']]=item['id']; render(item,item)
+  else:
+   self.creator_hover_prepare(c,True)
+   def poll():
+    if self.creator_hover_popup is not w:return
+    ready=self.creator_hover_ready.get(c['id'])
+    if c['id'] in self.creator_hover_pending or not ready:self.root.after(40,poll); return
+    _,items,error=ready
+    if error or not items:
+     video.delete(status); video.create_text(144,105,text=error or 'No public videos available.',fill=MUTED,width=260,justify='center'); return
+    choices=[v for v in items if v['id']!=self.creator_hover_last.get(c['id'])] or items
+    item=random.choice(choices); self.creator_hover_last[c['id']]=item['id']; render(item)
+   poll()
   def monitor():
    if self.creator_hover_popup is not w:return
    px,py=self.root.winfo_pointerxy()
