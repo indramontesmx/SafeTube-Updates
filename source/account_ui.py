@@ -210,6 +210,7 @@ class AccountGate:
                                 padx=12, pady=5)
         self.button.pack(side="right", padx=(8, 3))
         self.update_button()
+        self.root.after(1000, self.heartbeat)
 
     def update_button(self):
         if self.button:
@@ -230,6 +231,7 @@ class AccountGate:
     def toggle(self):
         try:
             if self.online:
+                self.offline_presence()
                 self.storage.save(self.session, self.profile, False)
                 self.cached = self.storage.load()
                 self.session = None
@@ -239,8 +241,10 @@ class AccountGate:
                 session = self.run(self.root, lambda: accounts.refresh(self.cached["refresh_token"]))
                 self.accept(session, self.profile)
             self.update_button()
-            if self.app.view == "My Profile":
-                self.app.show("My Profile")
+            if self.app.view in ("My Profile", "Friends"):
+                self.app.show(self.app.view)
+            if self.online:
+                self.send_presence()
         except Exception as exc:
             messagebox.showerror("SafeTube account", str(exc), parent=self.root)
 
@@ -249,6 +253,7 @@ class AccountGate:
             return
         try:
             if self.online and self.session:
+                self.offline_presence()
                 self.run(self.root, lambda: accounts.logout(self.session["access_token"]))
         except accounts.AccountError:
             pass
@@ -359,3 +364,24 @@ class AccountGate:
                 busy[0] = False
         win.protocol("WM_DELETE_WINDOW",lambda: None if busy[0] else win.destroy())
         tk.Button(win,text="Save profile",command=save,bg=BLUE,fg="white").pack(pady=12)
+
+    def send_presence(self):
+        if self.online and self.session:
+            token = self.session["access_token"]
+            def worker():
+                try:
+                    accounts.presence(token, True)
+                except Exception:
+                    pass
+            threading.Thread(target=worker, daemon=True).start()
+
+    def heartbeat(self):
+        self.send_presence()
+        self.root.after(60000, self.heartbeat)
+
+    def offline_presence(self):
+        if self.online and self.session:
+            try:
+                self.run(self.root, lambda: accounts.presence(self.session["access_token"], False))
+            except Exception:
+                pass
