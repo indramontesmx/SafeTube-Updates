@@ -24,7 +24,7 @@ jobs:
           python installer/build_icon.py
           python -m py_compile source/SafeTube.py source/music.py source/accounts.py source/account_storage.py source/account_ui.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python installer/prepare_windows.py 0.7.17
+          python installer/prepare_windows.py 0.7.18
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Copy-Item installer/SafeTube.ico source/SafeTube.ico
           python -m py_compile source/SafeTube.py
@@ -44,11 +44,11 @@ jobs:
         run: |
           choco install innosetup --yes --no-progress
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DBuildVersion=0.7.17 installer/SafeTube.iss
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DBuildVersion=0.7.18 installer/SafeTube.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         with:
-          name: SafeTube-Windows-x64-0.7.17
+          name: SafeTube-Windows-x64-0.7.18
           path: installer/output/*.exe
           if-no-files-found: error
       - name: Publish Windows release candidate
@@ -56,10 +56,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $file = 'installer/output/SafeTube-Setup-0.7.17-x64.exe'
+          $file = 'installer/output/SafeTube-Setup-0.7.18-x64.exe'
           $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
-          @{version='0.7.17';sha256=$hash;notes='Saved creator sorting'} | ConvertTo-Json | Set-Content installer/output/windows-update.json -Encoding utf8NoBOM
-          gh release create windows-v0.7.17 $file installer/output/windows-update.json --title "SafeTube 0.7.17 Windows release candidate" --notes "Adds alphabetical, addition-order and subscriber sorting to saved creators." --prerelease --latest=false
+          @{version='0.7.18';sha256=$hash;notes='Custom creator categories'} | ConvertTo-Json | Set-Content installer/output/windows-update.json -Encoding utf8NoBOM
+          gh release create windows-v0.7.18 $file installer/output/windows-update.json --title "SafeTube 0.7.18 Windows release candidate" --notes "Adds custom creator categories, icon selection and category filtering." --prerelease --latest=false
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 # Retry after compact initialization fix
