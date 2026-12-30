@@ -1435,7 +1435,7 @@ class App:
   if not hasattr(self,'creator_online'):self.creator_online={}
   self.creator_online[c['id']]=True
   self.creator_page(c,preview=item)
- def discovery_preview(self,item):
+ def discovery_preview(self,item,upgrade=False):
   saved=next((v for v in self.d['videos'] if v.get('youtube_id')==item['id']),None)
   if saved is not None:
    for field in ('view_count','upload_date'):
@@ -1443,6 +1443,18 @@ class App:
    self.save(); return self.video(saved)
   v={'youtube_id':item['id'],'url':'https://www.youtube.com/watch?v='+item['id'],'title':item['title'],'description':item.get('description',''),'duration':item.get('duration',''),'channel':item.get('channel',''),'channel_url':'https://www.youtube.com/channel/'+item.get('channel_id',''),'entries':[],'preview_image':item.get('image')}
   v.update({k:item.get(k) for k in ('view_count','upload_date')}); self.video(v,preview=item)
+  if upgrade:
+   token=self.token; result=queue.Queue()
+   def work():
+    try:
+     upgrade_thumbnail(item['id']); result.put((CACHE/(item['id']+'.jpg')).read_bytes())
+    except Exception:result.put(None)
+   def poll():
+    if token!=self.token:return
+    try:raw=result.get_nowait()
+    except queue.Empty:self.root.after(80,poll); return
+    if raw:v['preview_image']=raw; self.video(v,preview=item)
+   threading.Thread(target=work,daemon=True).start(); self.root.after(80,poll)
  def discovery_added(self,item,kind):
   if kind=='video':return any(v.get('youtube_id')==item['id'] for v in self.d['videos'])
   url='https://www.youtube.com/channel/'+item['id']
@@ -1925,6 +1937,38 @@ class App:
   if popup is not None:
    popup.destroy(); self.creator_hover_popup=None
   self.creator_hover_id=None
+ def creator_hover_prepare(self,c,urgent=False):
+  from concurrent.futures import ThreadPoolExecutor
+  if not hasattr(self,'creator_hover_pool'):
+   self.creator_hover_pool=ThreadPoolExecutor(max_workers=3)
+   self.creator_hover_fast_pool=ThreadPoolExecutor(max_workers=2)
+   self.creator_hover_ready={}; self.creator_hover_pending={}
+  ident=c['id']; ready=self.creator_hover_ready.get(ident)
+  if ready and time.monotonic()-ready[0]<900:return
+  if ident in self.creator_hover_pending:return
+  def work():
+   key=read_api_key()
+   if not key:raise ValueError('Set your YouTube API key in Settings.')
+   rows,_=youtube_search(key,'','video',creator=dict(c),hover_sample=True)
+   if not rows:raise ValueError('No public videos available.')
+   random.shuffle(rows)
+   for item in rows[:3]:
+    item=dict(item)
+    try:
+     with urllib.request.urlopen('https://i.ytimg.com/vi/'+item['id']+'/mqdefault.jpg',timeout=4) as response:raw=response.read(500000)
+     with Image.open(io.BytesIO(raw)) as im:im.verify()
+     item['image']=raw; return item
+    except Exception:continue
+   return dict(rows[0])
+  self.creator_hover_pending[ident]=(self.creator_hover_fast_pool if urgent else self.creator_hover_pool).submit(work)
+  def finish():
+   future=self.creator_hover_pending.get(ident)
+   if future is None:return
+   if not future.done():self.root.after(60,finish); return
+   self.creator_hover_pending.pop(ident,None)
+   try:self.creator_hover_ready[ident]=(time.monotonic(),future.result(),None)
+   except Exception as exc:self.creator_hover_ready[ident]=(time.monotonic(),None,str(exc))
+  self.root.after(60,finish)
  def creator_hover_open(self,c,canvas):
   self.creator_hover_job=None
   if self.view!='Creators' or not canvas.winfo_exists():return
@@ -1946,32 +1990,12 @@ class App:
   x=px+18 if px+18+ww<self.root.winfo_screenwidth() else px-ww-18
   y=max(0,min(py-40,self.root.winfo_screenheight()-hh-45))
   w.geometry(f'+{max(0,x)}+{y}'); w.deiconify()
-  if not hasattr(self,'creator_hover_cache'):self.creator_hover_cache={}
-  cache=self.creator_hover_cache; results=queue.Queue()
-  def work():
-   try:
-    key=read_api_key()
-    if not key:raise ValueError('Set your YouTube API key in Settings.')
-    cached=cache.get(c['id'])
-    if not cached or time.monotonic()-cached[0]>900:
-     rows,_=youtube_search(key,'','video',creator=dict(c),hover_sample=True)
-     cached=(time.monotonic(),rows); cache[c['id']]=cached
-    if not cached[1]:raise ValueError('No public videos available.')
-    item=dict(random.choice(cached[1]))
-    # Use the same validated, highest-resolution thumbnail pipeline as the library.
-    ident=item['id']; path=CACHE/(ident+'.jpg')
-    upgrade_thumbnail(ident)
-    try:
-     with Image.open(path) as im:im.verify()
-     item['image']=path.read_bytes()
-    except Exception:
-     item['image']=None
-    results.put((item,None))
-   except Exception as exc:results.put((None,str(exc)))
+  self.creator_hover_prepare(c,True)
   def poll():
    if self.creator_hover_popup is not w:return
-   try:item,error=results.get_nowait()
-   except queue.Empty:self.root.after(40,poll); return
+   ready=self.creator_hover_ready.get(c['id'])
+   if c['id'] in self.creator_hover_pending or not ready:self.root.after(40,poll); return
+   _,item,error=ready
    video.delete(status)
    if error:video.create_text(144,105,text=error,fill=MUTED,width=260,justify='center'); return
    try:
@@ -1980,9 +2004,9 @@ class App:
    video.create_text(10,169,text=item['title'],width=268,anchor='nw',fill=FG,font=('Segoe UI',10,'bold'),tags='play')
    video.create_text(10,218,text='YouTube · '+duration_label(item.get('duration','')),anchor='w',fill=MUTED,tags='play')
    def visit(e):
-    self.creator_hover_close(); self.discovery_preview(item)
+    self.creator_hover_close(); self.discovery_preview(item,upgrade=True)
    video.bind('<Button-1>',visit); video.configure(cursor='hand2')
-  threading.Thread(target=work,daemon=True).start(); poll()
+  poll()
   def monitor():
    if self.creator_hover_popup is not w:return
    px,py=self.root.winfo_pointerxy()
@@ -1997,6 +2021,10 @@ class App:
   sb=DarkScrollbar(self.main,orient='vertical',command=lambda *args:self.direct_scroll(canvas,*args)); sb.pack(side='right',fill='y'); canvas.pack(fill='both',expand=True); canvas.configure(yscrollcommand=sb.set); self.active_canvas=canvas
   creators=self.sorted_saved_creators()
   stats=[self.creator_stats(c) for c in creators]; canvas.creator_photos=[]; canvas.grid_width=0
+  def warm(index=0):
+   if not canvas.winfo_exists() or self.view!='Creators' or index>=len(creators):return
+   self.creator_hover_prepare(creators[index]); self.root.after(180,warm,index+1)
+  self.root.after(100,warm)
   def layout(e):
    if e.width<2:return
    if canvas.grid_width==e.width:return
