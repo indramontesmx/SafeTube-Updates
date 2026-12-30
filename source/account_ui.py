@@ -60,7 +60,7 @@ class AccountGate:
             return True
         try:
             session = self.run(self.root, lambda: accounts.refresh(self.cached["refresh_token"]))
-            self.accept(session, self.profile)
+            self.accept(session, self.run(self.root, lambda: accounts.profile(session["access_token"], self.profile["id"])) or self.profile)
         except accounts.AccountError as exc:
             if exc.status in (400, 401, 403):
                 self.profile = None
@@ -203,7 +203,8 @@ class AccountGate:
         self.root.wait_window(win)
         return result[0]
 
-    def attach(self, parent):
+    def attach(self, parent, app):
+        self.app = app
         self.button = tk.Button(parent, command=self.menu, bg="#285a91",
                                 fg="white", relief="flat", font=("Segoe UI", 11, "bold"),
                                 padx=12, pady=5)
@@ -250,8 +251,8 @@ class AccountGate:
     def menu(self):
         if not self.profile:
             return
-        menu = tk.Menu(self.root, tearoff=False)
-        menu.add_command(label=self.profile["display_name"], state="disabled")
+        menu = tk.Menu(self.root, tearoff=False, bg="#24272e", fg="white", activebackground="#285a91", activeforeground="white")
+        menu.add_command(label=self.profile["display_name"] + " — My profile", command=lambda: self.app.show("My Profile"))
         menu.add_command(label=self.profile["safetube_id"], state="disabled")
         menu.add_separator()
         menu.add_command(label="Online — go offline" if self.online else "Offline — go online", command=self.toggle)
@@ -265,3 +266,85 @@ class AccountGate:
             menu.tk_popup(self.button.winfo_rootx(), self.button.winfo_rooty()+self.button.winfo_height())
         finally:
             menu.grab_release()
+
+    def access(self):
+        if not self.online:
+            raise ValueError("Go online to edit your profile.")
+        session = self.run(self.root, lambda: accounts.refresh(self.cached["refresh_token"]))
+        self.accept(session, self.profile)
+        return session["access_token"]
+
+    def avatar(self):
+        import base64
+        path = self.storage.path.parent / ("avatar-" + self.profile["id"] + ".jpg")
+        if self.online and self.profile.get("avatar_url") and not path.exists():
+            try:
+                token = self.access()
+                raw = self.run(self.root, lambda: accounts.avatar_download(token, self.profile["id"]))
+                if len(raw) <= 2097152:
+                    path.write_bytes(raw)
+            except Exception:
+                pass
+        return base64.b64encode(path.read_bytes()).decode("ascii") if path.exists() else ""
+
+    def edit(self):
+        from tkinter import filedialog
+        from PIL import Image, ImageOps
+        import io
+        if not self.online:
+            messagebox.showinfo("Profile", "Go online to edit your profile.", parent=self.root)
+            return
+        win = tk.Toplevel(self.root)
+        win.title("Edit profile")
+        win.configure(bg=BG)
+        win.grab_set()
+        tk.Label(win,text="Display name",bg=BG,fg=FG).pack(padx=20,pady=5)
+        name = tk.Entry(win,width=45)
+        name.insert(0,self.profile["display_name"])
+        name.pack(padx=20)
+        tk.Label(win,text="Biography (500 characters)",bg=BG,fg=FG).pack(pady=5)
+        bio = tk.Text(win,width=45,height=6)
+        bio.insert("1.0",self.profile.get("bio") or "")
+        bio.pack(padx=20)
+        selected = [None]
+        def choose():
+            path = filedialog.askopenfilename(parent=win,filetypes=[("Images","*.jpg *.jpeg *.png *.webp")])
+            if path:
+                try:
+                    with Image.open(path) as im:
+                        im = ImageOps.fit(ImageOps.exif_transpose(im).convert("RGB"),(512,512))
+                        out = io.BytesIO()
+                        im.save(out,format="JPEG",quality=90)
+                        selected[0] = out.getvalue()
+                    pick.configure(text="Picture selected")
+                except Exception as exc:
+                    messagebox.showerror("Picture",str(exc),parent=win)
+        pick = tk.Button(win,text="Choose profile picture",command=choose)
+        pick.pack(pady=8)
+        busy = [False]
+        def save():
+            if busy[0]:
+                return
+            busy[0] = True
+            try:
+                d,b = name.get().strip(),bio.get("1.0","end-1c")
+                if not 1 <= len(d) <= 60 or len(b)>500:
+                    raise ValueError("Display name: 1–60 characters; biography: up to 500.")
+                token = self.access()
+                uid = self.profile["id"]
+                avatar_url = None
+                if selected[0]:
+                    avatar_url = self.run(win,lambda: accounts.avatar_upload(token,uid,selected[0]))
+                profile = self.run(win,lambda: accounts.update_profile(token,uid,d,b,avatar_url))
+                self.accept(self.session,profile)
+                if selected[0]:
+                    (self.storage.path.parent / ("avatar-" + uid + ".jpg")).write_bytes(selected[0])
+                self.update_button()
+                win.destroy()
+                self.app.show("My Profile")
+            except Exception as exc:
+                messagebox.showerror("Profile",str(exc),parent=win)
+            finally:
+                busy[0] = False
+        win.protocol("WM_DELETE_WINDOW",lambda: None if busy[0] else win.destroy())
+        tk.Button(win,text="Save profile",command=save,bg=BLUE,fg="white").pack(pady=12)
