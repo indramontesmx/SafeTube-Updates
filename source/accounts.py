@@ -1,0 +1,96 @@
+"""SafeTube account transport. No library data is sent."""
+import json
+import urllib.request
+import urllib.error
+import urllib.parse
+import re
+
+URL = "https://gdecbgedgwddkpcewjiw.supabase.co"
+KEY = "sb_publishable_9WPty2hXvPPnmcZa3C5ubQ_9Onrkvqj"
+
+class AccountError(Exception):
+    def __init__(self, message, status=0, code=""):
+        super().__init__(message)
+        self.status = status
+        self.code = code
+
+def request(path, data=None, token=None, method=None):
+    headers = {"apikey": KEY, "Accept": "application/json"}
+    if token:
+        headers["Authorization"] = "Bearer " + token
+    body = None
+    if data is not None:
+        body = json.dumps(data).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(URL + path, data=body, headers=headers,
+                                 method=method or ("POST" if body is not None else "GET"))
+    try:
+        with urllib.request.urlopen(req, timeout=15) as response:
+            raw = response.read()
+            return json.loads(raw) if raw else None
+    except urllib.error.HTTPError as exc:
+        try:
+            detail = json.loads(exc.read())
+        except (ValueError, OSError):
+            detail = {}
+        raise AccountError(detail.get("msg") or detail.get("message") or
+                           "Account request failed.", exc.code,
+                           detail.get("error_code") or detail.get("code") or "") from None
+    except (urllib.error.URLError, TimeoutError, OSError):
+        raise AccountError("Cannot reach SafeTube account service. Check your connection.") from None
+
+def validate_identity(username, discriminator, display_name):
+    if not re.fullmatch(r"[a-z0-9_]{3,24}", username):
+        raise ValueError("Username must contain 3–24 lowercase letters, digits or underscores.")
+    if not re.fullmatch(r"[0-9]{5}", discriminator):
+        raise ValueError("Choose exactly five digits.")
+    if not 1 <= len(display_name.strip()) <= 60:
+        raise ValueError("Display name must contain 1–60 characters.")
+
+def available(username, discriminator):
+    return request("/rest/v1/rpc/check_id_available",
+                   {"p_username": username, "p_discriminator": discriminator}) is True
+
+def signup(email, password):
+    if len(password) < 15:
+        raise ValueError("Password must contain at least 15 characters.")
+    return request("/auth/v1/signup", {"email": email.strip(), "password": password})
+
+def login(email, password):
+    return request("/auth/v1/token?grant_type=password",
+                   {"email": email.strip(), "password": password})
+
+def verify(email, code, kind="signup"):
+    if not re.fullmatch(r"[0-9]{8}", code):
+        raise ValueError("Enter the eight-digit email code.")
+    if kind not in ("signup", "recovery"):
+        raise ValueError("Invalid verification type.")
+    return request("/auth/v1/verify", {"email": email.strip(), "token": code, "type": kind})
+
+def resend_signup(email):
+    return request("/auth/v1/resend", {"email": email.strip(), "type": "signup"})
+
+def recover(email):
+    return request("/auth/v1/recover", {"email": email.strip()})
+
+def reset_password(token, password):
+    if len(password) < 15:
+        raise ValueError("Password must contain at least 15 characters.")
+    return request("/auth/v1/user", {"password": password}, token, "PUT")
+
+def refresh(refresh_token):
+    return request("/auth/v1/token?grant_type=refresh_token", {"refresh_token": refresh_token})
+
+def profile(token, user_id):
+    query = urllib.parse.urlencode({"id": "eq." + user_id, "select": "id,username,discriminator,display_name,safetube_id"})
+    rows = request("/rest/v1/profiles?" + query, token=token)
+    return rows[0] if rows else None
+
+def create_profile(token, user_id, username, discriminator, display_name):
+    validate_identity(username, discriminator, display_name)
+    request("/rest/v1/profiles", {"id": user_id, "username": username,
+            "discriminator": discriminator, "display_name": display_name.strip()}, token)
+    return profile(token, user_id)
+
+def logout(token):
+    return request("/auth/v1/logout?scope=local", {}, token)
