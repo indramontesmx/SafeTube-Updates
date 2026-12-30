@@ -93,7 +93,7 @@ class AccountGate:
             e.pack(fill="x", ipady=4)
             return e
         def button(text, command):
-            tk.Button(body, text=text, command=command, bg=BLUE, fg="white", relief="flat", font=("Segoe UI", 11), padx=8, pady=5).pack(fill="x", pady=4)
+            tk.Button(body, text=text, command=lambda: None if busy[0] else command(), bg=BLUE, fg="white", relief="flat", font=("Segoe UI", 11), padx=8, pady=5).pack(fill="x", pady=4)
         def clear(title):
             for child in body.winfo_children():
                 child.destroy()
@@ -188,8 +188,6 @@ class AccountGate:
             button("Send recovery code",lambda: action(send))
             button("Back to sign in",login_screen)
         def login_screen():
-            if busy[0] and not win.winfo_exists():
-                return
             clear("Sign in to your account")
             email = field("Email")
             password = field("Password",True)
