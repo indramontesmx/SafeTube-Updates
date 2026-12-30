@@ -1835,7 +1835,9 @@ class App:
   filter_btn.configure(menu=filter_menu); filter_btn.pack(side='right',padx=5)
   creators=self.sorted_saved_creators(); total=len(self.d.get('creators',[]))
   counter=self.label(self.footer,f'{len(creators):,} of {total:,} creators' if len(creators)!=total else f'{total:,} creator'+('' if total==1 else 's'),10,fg=MUTED)
-  self.home_footer_widgets.append(counter); counter.pack(side='left',padx=12)
+  self.footer.update_idletasks(); self.main.update_idletasks()
+  self.home_footer_widgets.append(counter)
+  counter.place(x=max(0,self.main.winfo_rootx()-self.footer.winfo_rootx()),rely=0.5,anchor='w'); counter.lift()
   mode=self.d['settings'].get('creators_view','Spotlight View')
   def change(value):
    self.d['settings']['creators_view']=value; self.save(); self.show('Creators')
@@ -1912,13 +1914,14 @@ class App:
      cached=(time.monotonic(),rows); cache[c['id']]=cached
     if not cached[1]:raise ValueError('No public videos available.')
     item=dict(random.choice(cached[1]))
-    for size in ('high','medium','default'):
-     url=item.get('thumbnails',{}).get(size,{}).get('url','')
-     if urllib.parse.urlparse(url).hostname!='i.ytimg.com' or not url.startswith('https://'):continue
-     try:
-      with urllib.request.urlopen(url,timeout=5) as response:item['image']=response.read(2000000)
-      break
-     except Exception:continue
+    # Use the same validated, highest-resolution thumbnail pipeline as the library.
+    ident=item['id']; path=CACHE/(ident+'.jpg')
+    upgrade_thumbnail(ident)
+    try:
+     with Image.open(path) as im:im.verify()
+     item['image']=path.read_bytes()
+    except Exception:
+     item['image']=None
     results.put((item,None))
    except Exception as exc:results.put((None,str(exc)))
   def poll():
