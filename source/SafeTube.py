@@ -537,7 +537,7 @@ def fetch_creator(url,known_id=''):
     return result
   except Exception:pass
  return fallback or fetch_creator_page(url)
-def youtube_search(key,query,kind,page=None,creator=None,order="Latest"):
+def youtube_search(key,query,kind,page=None,creator=None,order="Latest",hover_sample=False):
  from concurrent.futures import ThreadPoolExecutor
  if creator is not None:
   cid=creator.get('channel_id','')
@@ -611,6 +611,9 @@ def youtube_search(key,query,kind,page=None,creator=None,order="Latest"):
     break
    except Exception:continue
   return row
+ if hover_sample:
+  rows=[row for row in rows if row['id'] in lookup] if rows else []
+  return rows,raw.get('nextPageToken')
  with ThreadPoolExecutor(max_workers=6) as pool:return list(pool.map(image,rows)),raw.get('nextPageToken')
 def relative_upload_date(raw):
  uploaded=datetime.date.fromisoformat(raw[:10]); today=datetime.date.today()
@@ -1030,6 +1033,7 @@ class App:
   for name,b in self.nav_buttons.items():
    b.nav_image=nav_icon(name,FG); b.configure(image=b.nav_image,text="  "+name)
  def clear(self):
+  self.creator_hover_close()
   # Spotlight belongs to the root, not the current page.
   if self.spotlight is not None:self.spotlight.lift()
   for widget in self.home_footer_widgets: widget.destroy()
@@ -1829,7 +1833,10 @@ class App:
   filter_menu.add_command(label='All creators',command=lambda:filter_by(''))
   for cat in cats:filter_menu.add_command(label=cat['icon']+'  '+cat['name'],command=lambda k=cat['id']:filter_by(k))
   filter_btn.configure(menu=filter_menu); filter_btn.pack(side='right',padx=5)
-  mode=self.d['settings'].get('creators_view','List')
+  creators=self.sorted_saved_creators(); total=len(self.d.get('creators',[]))
+  counter=self.label(self.footer,f'{len(creators):,} of {total:,} creators' if len(creators)!=total else f'{total:,} creator'+('' if total==1 else 's'),10,fg=MUTED)
+  self.home_footer_widgets.append(counter); counter.pack(side='left',padx=12)
+  mode=self.d['settings'].get('creators_view','Spotlight View')
   def change(value):
    self.d['settings']['creators_view']=value; self.save(); self.show('Creators')
   for value in ('List','Spotlight View'):
@@ -1864,6 +1871,79 @@ class App:
    if empty is not None: canvas.coords(empty,e.width/2,40)
    canvas.configure(scrollregion=(0,0,e.width,max(e.height,len(creators)*rh)))
   canvas.bind('<Configure>',layout)
+ def creator_hover_close(self):
+  job=getattr(self,'creator_hover_job',None)
+  if job is not None:
+   self.root.after_cancel(job); self.creator_hover_job=None
+  popup=getattr(self,'creator_hover_popup',None)
+  if popup is not None:
+   popup.destroy(); self.creator_hover_popup=None
+  self.creator_hover_id=None
+ def creator_hover_open(self,c,canvas):
+  self.creator_hover_job=None
+  if self.view!='Creators' or not canvas.winfo_exists():return
+  self.creator_hover_close(); self.creator_hover_id=c['id']
+  w=tk.Toplevel(self.root); self.creator_hover_popup=w; w.withdraw(); w.overrideredirect(True); w.configure(bg=EDGE); w.attributes('-topmost',True)
+  panel=TextureFrame(w,bg=PANEL,padx=10,pady=8); panel.pack(fill='both',expand=True,padx=1,pady=1)
+  self.creator_avatar(panel,c,92,PANEL).pack()
+  self.label(panel,c['name'],19,bg=PANEL,wraplength=280,justify='center').pack(pady=4)
+  self.label(panel,subscriber_text(c.get('subscriber_count')),10,bg=PANEL,fg=MUTED).pack()
+  tags='   '.join(x['icon']+' '+x['name'] for x in self.creator_categories() if x['id'] in c.get('category_ids',[]))
+  if tags:self.label(panel,tags,10,bg=PANEL,fg=MUTED,wraplength=280).pack(pady=3)
+  count,score=self.creator_stats(c)
+  self.label(panel,self.creator_count_text(count),10,bg=PANEL,fg=MUTED).pack(pady=3)
+  self.creator_rating_widget(panel,score,16,PANEL).pack()
+  video=MetalCanvas(panel,bg=PANEL,width=288,height=235,highlightthickness=0); video.pack(pady=(8,0))
+  video.glass_panel(0,0,288,235,'preview')
+  status=video.create_text(144,105,text='Loading a video…',fill=MUTED,width=260,justify='center')
+  w.update_idletasks(); px,py=canvas.winfo_pointerxy(); ww,hh=w.winfo_reqwidth(),w.winfo_reqheight()
+  x=px+18 if px+18+ww<self.root.winfo_screenwidth() else px-ww-18
+  y=max(0,min(py-40,self.root.winfo_screenheight()-hh-45))
+  w.geometry(f'+{max(0,x)}+{y}'); w.deiconify()
+  if not hasattr(self,'creator_hover_cache'):self.creator_hover_cache={}
+  cache=self.creator_hover_cache; results=queue.Queue()
+  def work():
+   try:
+    key=read_api_key()
+    if not key:raise ValueError('Set your YouTube API key in Settings.')
+    cached=cache.get(c['id'])
+    if not cached or time.monotonic()-cached[0]>900:
+     rows,_=youtube_search(key,'','video',creator=dict(c),hover_sample=True)
+     cached=(time.monotonic(),rows); cache[c['id']]=cached
+    if not cached[1]:raise ValueError('No public videos available.')
+    item=dict(random.choice(cached[1]))
+    for size in ('high','medium','default'):
+     url=item.get('thumbnails',{}).get(size,{}).get('url','')
+     if urllib.parse.urlparse(url).hostname!='i.ytimg.com' or not url.startswith('https://'):continue
+     try:
+      with urllib.request.urlopen(url,timeout=5) as response:item['image']=response.read(2000000)
+      break
+     except Exception:continue
+    results.put((item,None))
+   except Exception as exc:results.put((None,str(exc)))
+  def poll():
+   if self.creator_hover_popup is not w:return
+   try:item,error=results.get_nowait()
+   except queue.Empty:self.root.after(40,poll); return
+   video.delete(status)
+   if error:video.create_text(144,105,text=error,fill=MUTED,width=260,justify='center'); return
+   try:
+    im=ImageOps.fit(Image.open(io.BytesIO(item['image'])).convert('RGB'),(272,153)); video.photo=ImageTk.PhotoImage(im); video.create_image(8,8,image=video.photo,anchor='nw',tags='play')
+   except Exception:pass
+   video.create_text(10,169,text=item['title'],width=268,anchor='nw',fill=FG,font=('Segoe UI',10,'bold'),tags='play')
+   video.create_text(10,218,text='YouTube · '+duration_label(item.get('duration','')),anchor='w',fill=MUTED,tags='play')
+   def visit(e):
+    self.creator_hover_close(); self.discovery_preview(item)
+   video.bind('<Button-1>',visit); video.configure(cursor='hand2')
+  threading.Thread(target=work,daemon=True).start(); poll()
+  def monitor():
+   if self.creator_hover_popup is not w:return
+   px,py=self.root.winfo_pointerxy()
+   inside=w.winfo_rootx()<=px<w.winfo_rootx()+w.winfo_width() and w.winfo_rooty()<=py<w.winfo_rooty()+w.winfo_height()
+   tags=canvas.gettags(canvas.find_withtag('current')[0]) if canvas.winfo_exists() and canvas.find_withtag('current') else ()
+   if inside or getattr(self,'creator_hover_tag',None) in tags:self.root.after(100,monitor)
+   else:self.creator_hover_close()
+  self.root.after(350,monitor)
  def creators_spotlight_grid(self):
   canvas=MetalCanvas(self.main,bg=BG,highlightthickness=0,yscrollincrement=1)
   canvas.smooth_wheel=True; canvas.wheel_target=None; canvas.wheel_job=None
@@ -1888,7 +1968,12 @@ class App:
      canvas.create_image(cx-14,y+153,image=stars,tags=tags); canvas.create_text(cx+stars.width()/2-8,y+153,text='S+' if score==5.5 else f'{score:g}',anchor='w',fill=RED if score>5 else GOLD,font=('Segoe UI',9),tags=tags)
     else:canvas.create_text(cx,y+153,text='Unrated',fill=MUTED,font=('Segoe UI',10),tags=tags)
     canvas.tag_bind(tag,'<Button-1>',lambda e,c=c:self.show('Creator: '+c['id']))
-    canvas.tag_bind(tag,'<Enter>',lambda e,n=name,r=rect:(canvas.itemconfigure(n,fill=BLUE),canvas.itemconfigure(r,outline=BLUE),canvas.configure(cursor='hand2')))
+    def enter(e,c=c,n=name,r=rect,t=tag):
+     canvas.itemconfigure(n,fill=BLUE); canvas.itemconfigure(r,outline=BLUE); canvas.configure(cursor='hand2')
+     if getattr(self,'creator_hover_id',None)==c['id']:return
+     self.creator_hover_close(); self.creator_hover_tag=t
+     self.creator_hover_job=self.root.after(180,lambda:self.creator_hover_open(c,canvas) if t in canvas.gettags('current') else None)
+    canvas.tag_bind(tag,'<Enter>',enter)
     canvas.tag_bind(tag,'<Leave>',lambda e,n=name,r=rect:(canvas.itemconfigure(n,fill=FG),canvas.itemconfigure(r,outline=EDGE),canvas.configure(cursor='')))
    if not creators:canvas.create_text(e.width/2,40,text='Add a YouTube creator to begin your collection.',fill=MUTED,font=('Segoe UI',12),tags='spotcard')
    canvas.configure(scrollregion=(0,0,e.width,max(e.height,((len(creators)+cols-1)//cols)*(ch+gap)+4)))
