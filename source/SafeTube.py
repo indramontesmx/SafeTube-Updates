@@ -5,6 +5,7 @@ from pathlib import Path
 from PIL import Image, ImageTk, ImageDraw, ImageColor, ImageOps, ImageFilter
 import tkinter.font as tkfont
 from music import Music
+from account_ui import AccountGate
 import traceback, sys
 import math, time, re, html, io, hashlib, queue, tempfile
 from html.parser import HTMLParser
@@ -621,6 +622,10 @@ class App:
    if '--safe-start' in sys.argv:st[key]='Wall'
   self.skin=self.d['settings'].get('skin','Midnight Graphite'); self.skin=self.skin if self.skin in SKINS else 'Midnight Graphite'; set_palette(self.skin); root.configure(bg=BG)
   self.images=[]; self.thumb_cache=OrderedDict(); self.star_cache=OrderedDict(); self.active_canvas=None; self.token=0; self.view='Home'; self.query=''; self.search_mode='SafeTube Search'; self.search_drafts={}; self.discovery_sessions={}; self.quote_order=[]; self.quote_current=None; self.quote_phase="hold"; self.quote_since=time.monotonic(); self.quote_label=None; self.quote_opacity=1; self.quote_motto=True; self.quote_waiting_for_welcome=bool(self.d['settings']['welcome'] or self.d['settings'].get('startup_intro',True)); self.startup_pending=bool(self.d['settings'].get('startup_intro',True))
+  self.account=AccountGate(root,DATA)
+  if not self.account.gate():
+   root.destroy(); return
+  root.bind('<<SafeTubeSignOut>>',lambda e:self.close())
   self.header=TextureFrame(root,bg=BG); self.header.pack(fill='x',padx=16,pady=8)
   try:
    self.load_logo(); self.logo_label=tk.Label(self.header,image=self.logo,bg=BG); self.logo_label.pack(side='left')
@@ -628,6 +633,7 @@ class App:
   self.header_clock=tk.Label(self.header,bg=BG,fg=FG,font=('Segoe UI',11),anchor='w',padx=0,pady=0)
   self.header_clock.pack(side='left',padx=(30,8))
   self.tick_header_clock()
+  self.account.attach(self.header)
   self.icon_btn(self.header,'Settings',self.settings).pack(side='right',padx=3); self.icon_btn(self.header,'Music/Sound',lambda:self.music.open()).pack(side='right',padx=3); self.icon_btn(self.header,'Add New Video',self.import_dialog).pack(side='right',padx=3)
   self.footer=TextureFrame(root,bg=BG); self.footer.pack(side='bottom',fill='x',padx=15,pady=(2,8))
   self.icon_btn(self.footer,'Close SafeTube',self.close).pack(side='right')
