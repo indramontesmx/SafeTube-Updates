@@ -1740,7 +1740,7 @@ class App:
    if p.get('relationship')=='friend': self.label(h,'● Online' if presence.get(p['id']) else '● Offline',11,fg=MUTED).pack()
    controls=TextureFrame(h,bg=BG); controls.pack(pady=10)
    buttons(p,controls)
-   self.video_shelves(self.main,p['id'],False,lambda:visit(p))
+   self.video_shelves(self.scroll(),p['id'],False,lambda:visit(p))
   def buttons(p,parent):
    rel=p.get('relationship','')
    choices={'friend':[('Remove friend','remove'),('Block','block')],'incoming':[('Accept','accept'),('Decline','decline'),('Block','block')],'outgoing':[('Cancel request','cancel'),('Block','block')],'blocked':[('Unblock','unblock')]}.get(rel,[('Add Friend','send'),('Block','block')])
@@ -1787,6 +1787,12 @@ class App:
      colors.append('#%02x%02x%02x'%tuple(max(45,min(200,c)) for c in rgb))
    except Exception: colors.append(('#735247','#385c77','#8b794e','#45484e','#67705a','#68516c')[len(colors)%6])
   state={'active':-1,'popup':None,'step':22,'offset':0}
+  missing=[v['youtube_id'] for v in items if not (CACHE/(v['youtube_id']+'.jpg')).exists()]
+  def fetch_missing():
+   for x in missing:
+    try: upgrade_thumbnail(x)
+    except Exception: pass
+  if missing: threading.Thread(target=fetch_missing,daemon=True).start()
   def hide():
    if state['popup'] is not None:
     state['popup'].destroy(); state['popup']=None
@@ -1818,7 +1824,7 @@ class App:
    popup.configure(bg='#24272d',highlightthickness=1,highlightbackground='#727782')
    state['popup']=popup
    width=260
-   if i not in photos: photos[i]=self.hero_thumbnail(popup,v,width,canvas_only=True)
+   if not photos.get(i): photos[i]=self.hero_thumbnail(popup,v,width,canvas_only=True)
    photo=photos[i]
    if photo:
     l=tk.Label(popup,image=photo,bg='#24272d',bd=0); l.image=photo; l.pack()
@@ -1909,7 +1915,17 @@ class App:
    existing=next((x for x in self.d['videos'] if x['youtube_id']==v['youtube_id']),None)
    if existing:self.video(existing);return
    url='https://www.youtube.com/watch?v='+v['youtube_id']
-   if messagebox.askyesno('Video Shelf',v['title']+'\\n\\nOpen on YouTube?',parent=self.root):self.watch({'url':url})
+   win=tk.Toplevel(self.root); win.title('Video Shelf'); win.configure(bg=BG)
+   self.hero_thumbnail(win,v,360)
+   self.label(win,v['title'],14,wraplength=360).pack(padx=12,pady=8)
+   def save_video():
+    if not any(x['youtube_id']==v['youtube_id'] for x in self.d['videos']):
+     self.d['videos'].append({'id':uid(),'youtube_id':v['youtube_id'],'url':url,'title':v['title'],'channel':v.get('creator',''),'duration':v.get('duration',''),'description':'','created':now(),'entries':[]})
+     self.save(); self.import_toast('Video saved to your library')
+    win.destroy()
+   self.btn(win,'Watch Now',lambda:self.watch({'url':url})).pack(pady=5)
+   self.btn(win,'Save to my library',save_video).pack(pady=5)
+   self.btn(win,'Close',win.destroy).pack(pady=5)
   for shelf in shelves:
    row=TextureFrame(parent,bg=BG); row.pack(fill='x')
    self.label(row,shelf['title'],13).pack(side='left')
@@ -1933,7 +1949,7 @@ class App:
   self.label(header,p['safetube_id'],12,fg=MUTED).pack(anchor='center',pady=4)
   self.label(header,'● Online' if self.account.online else '● Offline',11,fg='#36c775' if self.account.online else MUTED).pack(anchor='center',pady=4)
   self.label(header,p.get('bio') or 'No biography added yet.',12,justify='center',wraplength=500).pack(anchor='center',pady=12)
-  self.video_shelves(self.main,p['id'],True,lambda:self.show('My Profile'))
+  self.video_shelves(self.scroll(),p['id'],True,lambda:self.show('My Profile'))
  def creator_page(self,c):
   toolbar=TextureFrame(self.main,bg=BG); toolbar.pack(fill='x')
   self.btn(toolbar,'‹  Back to Creators',lambda:self.show('Creators')).pack(side='left')
