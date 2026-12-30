@@ -119,3 +119,21 @@ def avatar_download(token, uid):
         headers={"apikey": KEY, "Authorization": "Bearer " + token})
     with urllib.request.urlopen(req, timeout=20) as response:
         return response.read(2097153)
+
+def social_lookup(token, safetube_id):
+    identity = safetube_id.strip().lower()
+    if not re.fullmatch(r"[a-z0-9_]{3,24}#[0-9]{5}", identity):
+        raise ValueError("Enter an exact SafeTube ID, e.g. username#00000.")
+    return request("/rest/v1/rpc/find_safetube_user", {"p_safetube_id": identity}, token) or []
+
+def social_connections(token):
+    return request("/rest/v1/rpc/get_social_connections", {}, token) or []
+
+def social_action(token, target, action):
+    return request("/rest/v1/rpc/friend_action", {"p_target": target, "p_action": action}, token)
+
+def set_presence(token, online):
+    return request("/rest/v1/rpc/set_presence", {"p_online": bool(online)}, token)
+
+def friends_presence(token):
+    return request("/rest/v1/rpc/get_friends_presence", {}, token) or []
