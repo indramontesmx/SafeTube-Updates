@@ -36,7 +36,7 @@ replace("    try:\n     req=urllib.request.Request('https://api.github.com/repos
 replace("  if getattr(sys,'frozen',False):self.update_message('Automatic updates require the Python launcher installation.'); return\n","")
 replace("    with urllib.request.urlopen(UPDATE_ROOT+'versions/'", """    if getattr(sys,'frozen',False):
      url='https://github.com/indramontesmx/SafeTube-Updates/releases/download/windows-v'+m['version']+'/SafeTube-Setup-'+m['version']+'-x64.exe'
-     with urllib.request.urlopen(url,timeout=60) as r: data=r.read(200000001)
+     with urllib.request.urlopen(url,timeout=60) as r: data=self.read_update_download(r,200000000)
      if len(data)>200000000 or hashlib.sha256(data).hexdigest()!=m['sha256']:raise ValueError('Installer checksum mismatch')
      self.update_queue.put(('downloaded',(m,data))); return
     with urllib.request.urlopen(UPDATE_ROOT+'versions/'""")
