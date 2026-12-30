@@ -423,6 +423,21 @@ def videoid(url):
  else: x=''
  import re
  return x if re.fullmatch(r'[A-Za-z0-9_-]{11}',x) else None
+thumbnail_write_lock=threading.Lock()
+def store_thumbnail_if_better(x,raw):
+ path=CACHE/(x+'.jpg')
+ with Image.open(io.BytesIO(raw)) as im:
+  im.load(); score=im.width*im.height
+ with thumbnail_write_lock:
+  try:
+   with Image.open(path) as existing:
+    existing.load()
+    if existing.width*existing.height>=score:return False
+  except Exception:pass
+  tmp=path.with_name(path.name+'.'+uuid.uuid4().hex+'.tmp')
+  try:
+   tmp.write_bytes(raw); tmp.replace(path); return True
+  finally:tmp.unlink(missing_ok=True)
 def upgrade_thumbnail(x):
  if not re.fullmatch(r'[A-Za-z0-9_-]{11}',x): return False
  path=CACHE/(x+'.jpg'); best=0; payload=None
@@ -440,11 +455,7 @@ def upgrade_thumbnail(x):
    if variant=='maxresdefault' and w>=1280 and h>=720: break
   except Exception: continue
  if payload is None: return False
- tmp=path.with_name(path.name+'.'+uuid.uuid4().hex+'.tmp')
- try:
-  tmp.write_bytes(payload); tmp.replace(path); return True
- finally:
-  tmp.unlink(missing_ok=True)
+ return store_thumbnail_if_better(x,payload)
 class ChannelMeta(HTMLParser):
  def __init__(self): super().__init__(); self.meta={}
  def handle_starttag(self,tag,attrs):
@@ -1508,7 +1519,7 @@ class App:
    v.update({k:item.get(k) for k in ('view_count','upload_date')})
    if item.get('image'):
     try:
-     with Image.open(io.BytesIO(item['image'])) as im:im.convert('RGB').save(CACHE/(x+'.jpg'),quality=95)
+     store_thumbnail_if_better(x,item['image'])
     except Exception:pass
    if rental:v['rental_until']=time.time()+30*86400
    self.d['videos'].append(v); threading.Thread(target=upgrade_thumbnail,args=(x,),daemon=True).start()
