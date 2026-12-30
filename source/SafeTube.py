@@ -1208,28 +1208,21 @@ class App:
   import queue
   blocked={v['youtube_id'] for v in self.d['videos'] if 0<rating(v)<=2.5} if kind=='video' and creator is None else set()
   items=[i for i in session['items'] if i['id'] not in blocked]; page=session['page']; busy=session['busy']; mode=[self.d['settings'].get('discovery_view','Wall') if kind=='video' else 'List']; index=session['index']
-  creator_sorts=('Smart relevance + subscribers','Subscribers: highest to lowest','Subscribers: lowest to highest','Channel name: A–Z','Channel name: Z–A','Search relevance')
-  selected_sort=self.d['settings'].get('creator_search_sort_v2',creator_sorts[0])
+  creator_sorts=('Subscribers: highest to lowest','Subscribers: lowest to highest','Channel name: A–Z','Channel name: Z–A','Search relevance')
+  selected_sort=self.d['settings'].get('creator_search_sort_v3',creator_sorts[0])
   sort_choice=[selected_sort if selected_sort in creator_sorts else creator_sorts[0]]
   def sort_creators():
    if kind!='channel':return
-   items[:]=[i for i in session['items'] if i['id'] not in blocked]
+   needle=query.casefold()
+   items[:]=[i for i in session['items'] if i['id'] not in blocked and needle in i.get('title','').casefold()]
    choice=sort_choice[0]
-   def count_key(item):
-    try:return (0,int(item['subscriber_count'])*(1 if choice==creator_sorts[2] else -1))
-    except (KeyError,ValueError,TypeError):return (1,0)
-   if choice==creator_sorts[0]:
-    def normalise(value):return ' '.join(re.findall(r'\w+',value.casefold()))
-    needle=normalise(query); words=set(needle.split())
-    def smart_key(item):
-     name=normalise(item.get('title',''))
-     rank=0 if needle and name==needle else 1 if needle and (' '+needle+' ') in (' '+name+' ') else 2 if words and words.issubset(set(name.split())) else 3
-     return (rank,)+count_key(item)
-    items.sort(key=smart_key)
-   elif choice in creator_sorts[1:3]:
+   if choice in creator_sorts[:2]:
+    def count_key(item):
+     try:return (0,int(item['subscriber_count'])*(-1 if choice==creator_sorts[0] else 1))
+     except (KeyError,ValueError,TypeError):return (1,0)
     items.sort(key=count_key)
-   elif choice in creator_sorts[3:5]:
-    items.sort(key=lambda i:i.get('title','').casefold(),reverse=choice==creator_sorts[4])
+   elif choice in creator_sorts[2:4]:
+    items.sort(key=lambda i:i.get('title','').casefold(),reverse=choice==creator_sorts[3])
   sort_creators()
   if toolbar is None:
    toolbar=TextureFrame(self.main,bg=BG); toolbar.pack(fill='x')
@@ -1352,7 +1345,7 @@ class App:
   if kind=='channel':
    sort_var=tk.StringVar(value=sort_choice[0])
    def change_creator_sort(value):
-    sort_choice[0]=value; self.d['settings']['creator_search_sort_v2']=value; self.save()
+    sort_choice[0]=value; self.d['settings']['creator_search_sort_v3']=value; self.save()
     sort_creators(); state[0]=None; c.yview_moveto(0); schedule()
    sort_menu=tk.OptionMenu(toolbar,sort_var,*creator_sorts,command=change_creator_sort)
    sort_menu.configure(bg=PANEL,fg=FG,activebackground=SELECT,activeforeground=FG,highlightthickness=0,relief='flat',font=('Segoe UI',10))
