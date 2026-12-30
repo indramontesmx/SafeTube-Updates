@@ -3478,7 +3478,52 @@ class App:
     if 'rental_until' in v:v['rental_until']=time.time()+30*86400
     self.save()
    self.music.watch()
+   if v in self.d['videos']:self.await_watch_return(v)
   except Exception as e:messagebox.showerror('Browser',str(e))
+ def await_watch_return(self,v):
+  generation=getattr(self,'watch_return_generation',0)+1; self.watch_return_generation=generation
+  departed=[False]; started=time.monotonic()
+  def poll():
+   if generation!=self.watch_return_generation or v not in self.d['videos']:return
+   try:
+    if sys.platform=='win32':
+     import ctypes
+     user32=ctypes.windll.user32
+     from ctypes import wintypes
+     user32.GetForegroundWindow.restype=wintypes.HWND
+     pid=wintypes.DWORD()
+     user32.GetWindowThreadProcessId(user32.GetForegroundWindow(),ctypes.byref(pid))
+     active=pid.value==os.getpid()
+    else:active=self.root.focus_displayof() is not None
+   except Exception:active=self.root.focus_displayof() is not None
+   if not active:departed[0]=True
+   elif departed[0]:
+    self.watch_feedback(v); return
+   elif time.monotonic()-started>30:return
+   self.root.after(250,poll)
+  self.root.after(100,poll)
+ def watch_feedback(self,v):
+  old=getattr(self,'watch_feedback_panel',None)
+  if old is not None and old.winfo_exists():old.destroy()
+  panel=tk.Frame(self.root,bg=PANEL,highlightthickness=1,highlightbackground=EDGE,padx=24,pady=16); self.watch_feedback_panel=panel
+  def close():
+   if panel.winfo_exists():panel.destroy()
+  def choose(action):
+   close()
+   if v not in self.d['videos']:return
+   if action=='fav':
+    v['fav']=True; v.pop('rental_until',None); self.save(); self.video(v)
+   elif action=='review':self.entry(v)
+   elif action=='meh':
+    if not v.get('meh'):self.toggle_meh(v)
+  self.label(panel,'Welcome back!',17,bg=PANEL).pack()
+  self.label(panel,'What did you think of the video?',12,bg=PANEL).pack(pady=(6,4))
+  self.label(panel,v['title'],11,bg=PANEL,fg=MUTED,wraplength=440,justify='center').pack(pady=(0,12))
+  buttons=tk.Frame(panel,bg=PANEL); buttons.pack()
+  for title,action in (('♡  Favourite','fav'),('Review it','review'),('Mehlist it','meh')):
+   self.btn(buttons,title,lambda a=action:choose(a)).pack(side='left',padx=5)
+  self.btn(panel,'Not now',close).pack(pady=(10,0))
+  panel.place(relx=.5,rely=.5,anchor='center'); panel.lift()
  def toggle(self,v,k):
   v[k]=not v.get(k)
   if k=='fav' and v[k]:v.pop('rental_until',None)
