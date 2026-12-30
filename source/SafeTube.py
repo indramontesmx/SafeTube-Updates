@@ -702,7 +702,7 @@ class App:
   self.nav_list=TextureFrame(self.nav_canvas,bg=PANEL); self.nav_window=self.nav_canvas.create_window(0,0,window=self.nav_list,anchor='nw')
   self.nav_list.bind('<Configure>',lambda e:self.nav_canvas.configure(scrollregion=self.nav_canvas.bbox('all')),add='+')
   self.nav_canvas.bind('<Configure>',lambda e:self.nav_canvas.itemconfigure(self.nav_window,width=e.width),add='+')
-  for name in ['Home','Discover','Library','Blacklist','Favourites','Creators','Friends','Top rated','Unrated','Watch later','Recently added','Recently opened','Playlists','Quotes','Personal notes','Skins','Updates']:
+  for name in ['Home','Discover','Library','Blacklist','Favourites','Creators','Friends','Top rated','Unrated','Watch later','Rented videos','Recently added','Recently opened','Playlists','Quotes','Personal notes','Skins','Updates']:
    button=self.btn(self.nav_list,name,lambda n=name:self.show(n)); button.configure(font=self.sidebar_font(),anchor='w',compound='left',width=208,padx=12,pady=3 if self.compact_display else 7); button.pack(fill='x',padx=6,pady=2); self.nav_buttons[name]=button
   self.nav_edit=False; self.nav_drag=None
   self.nav_toggle=self.icon_btn(self.nav,'Reorder tabs',self.toggle_nav_edit,'Reorder sidebar tabs'); self.nav_toggle.pack(side='bottom',anchor='w',padx=6,pady=5)
@@ -1438,15 +1438,48 @@ class App:
   if kind=='video':return any(v.get('youtube_id')==item['id'] for v in self.d['videos'])
   url='https://www.youtube.com/channel/'+item['id']
   return any(c.get('channel_id')==item['id'] or url.lower() in [a.rstrip('/').lower() for a in c.get('aliases',[])+[c.get('url','')]] for c in self.d.get('creators',[]))
+ def rental_choice(self):
+  w=tk.Toplevel(self.root); w.withdraw(); w.title('Add to SafeTube'); w.configure(bg=BG); w.transient(self.root); w.resizable(False,False)
+  result=[None]
+  self.label(w,'How would you like to add this video?',16).pack(padx=24,pady=16)
+  def choose(value):
+   result[0]=value; w.destroy()
+  self.btn(w,'Add permanently',lambda:choose(False)).pack(fill='x',padx=24,pady=6)
+  self.btn(w,'Rent for 30 days',lambda:choose(True)).pack(fill='x',padx=24,pady=6)
+  self.label(w,'Rentals expire after 30 days of inactivity. Watch Now resets the timer.',10,fg=MUTED,wraplength=360).pack(padx=24,pady=8)
+  self.btn(w,'Cancel',w.destroy).pack(pady=10)
+  w.update_idletasks(); w.geometry('+%d+%d'%(max(0,self.root.winfo_rootx()+(self.root.winfo_width()-w.winfo_reqwidth())//2),max(0,self.root.winfo_rooty()+(self.root.winfo_height()-w.winfo_reqheight())//2)))
+  w.deiconify(); w.grab_set(); w.wait_window(); return result[0]
+ def keep_rental(self,v):
+  v.pop('rental_until',None); self.save(); self.video(v)
+ def rental_days(self,v):
+  return max(0,math.ceil((v.get('rental_until',0)-time.time())/86400))
+ def expire_rentals(self):
+  protected={i for p in self.d.get('playlists',[]) for i in p.get('videos',[])}
+  expired=set(); changed=False
+  for v in self.d['videos']:
+   if 'rental_until' not in v:continue
+   if v.get('entries') or v.get('fav') or v['id'] in protected:
+    v.pop('rental_until',None); changed=True
+   elif isinstance(v['rental_until'],(int,float)) and v['rental_until']<=time.time():expired.add(v['id'])
+  if expired:
+   self.d['videos'][:]=[v for v in self.d['videos'] if v['id'] not in expired]
+   self.d['cycle']=[i for i in self.d.get('cycle',[]) if i not in expired]
+   for i in expired:self.d.get('home_exposures',{}).pop(i,None)
+   changed=True
+  if changed:self.save()
  def discovery_add(self,item,kind,button):
   if self.discovery_added(item,kind):button.configure(text='✓ Added',state='disabled'); return
   if kind=='video':
+   rental=self.rental_choice()
+   if rental is None:return
    x=item['id']; v={'id':uid(),'youtube_id':x,'url':'https://www.youtube.com/watch?v='+x,'title':item['title'],'description':item['description'],'description_complete':item.get('description_complete',False),'duration':item['duration'],'created':now(),'entries':[],'channel':item['channel'],'channel_url':'https://www.youtube.com/channel/'+item['channel_id']}
    v.update({k:item.get(k) for k in ('view_count','upload_date')})
    if item.get('image'):
     try:
      with Image.open(io.BytesIO(item['image'])) as im:im.convert('RGB').save(CACHE/(x+'.jpg'),quality=95)
     except Exception:pass
+   if rental:v['rental_until']=time.time()+30*86400
    self.d['videos'].append(v); threading.Thread(target=upgrade_thumbnail,args=(x,),daemon=True).start()
   else:
    import base64
@@ -1459,6 +1492,7 @@ class App:
    url='https://www.youtube.com/channel/'+item['id']; self.d.setdefault('creators',[]).append({'id':uid(),'name':item['title'],'url':url,'channel_id':item['id'],'aliases':[url],'avatar':avatar,'subscriber_count':item.get('subscriber_count')})
   self.save(); button.configure(text='✓ Added',state='disabled'); self.import_toast('Added successfully')
  def show(self,name='Home',render_search=True):
+  self.expire_rentals()
   if render_search and name=='Discover' and self.search_mode in self.discovery_sessions:
    self.discovery_search(self.discovery_sessions[self.search_mode]['query'],restore=True); return
   self.clear(); self.view=name; self.home_rotation_active=False
@@ -1514,6 +1548,7 @@ class App:
     slider=tk.Scale(nav,from_=8,to=2,orient='horizontal',resolution=1,variable=size,showvalue=False,length=150,width=8,sliderlength=18,bg=BG,fg=FG,troughcolor=PANEL,activebackground=LINK,highlightthickness=0,bd=0,command=resize_cards)
     slider.pack(side='left',padx=4); slider.bind('<ButtonRelease-1>',lambda e:self.save()); slider.bind('<KeyRelease>',lambda e:self.save())
   elif name=='Favourites': vs=[v for v in vs if v.get('fav')]
+  elif name=='Rented videos': vs=sorted([v for v in vs if 'rental_until' in v],key=lambda v:v['rental_until'])
   elif name=='Watch later': vs=[v for v in vs if v.get('later')]
   elif name=='Top rated': vs=sorted([v for v in vs if rating(v)],key=rating,reverse=True)
   elif name=='Unrated': vs=[v for v in vs if not rating(v)]
@@ -2888,6 +2923,8 @@ class App:
  def import_dialog(self):
   w=tk.Toplevel(self.root); w.title('Import videos'); w.configure(bg=BG); self.label(w,'Paste YouTube links, one per line').pack(padx=12,pady=8); t=tk.Text(w,width=65,height=10); t.pack(padx=12); status=self.label(w,''); status.pack()
   def start():
+   rental=self.rental_choice()
+   if rental is None:return
    urls=t.get('1.0','end').splitlines(); button.config(state='disabled'); status.config(text='Retrieving metadata…')
    def work():
     out=[]; errors=[]; seen={v['youtube_id'] for v in self.d['videos']}
@@ -2910,6 +2947,7 @@ class App:
        if items and 'description' in items[0].get('snippet',{}):v['description']=items[0]['snippet']['description']; v['description_complete']=True
       except Exception:pass
      v['duration']=fetch_duration(x)
+     if rental:v['rental_until']=time.time()+30*86400
      out.append(v)
     def done():
      self.d['videos'].extend(out); self.save()
@@ -3213,7 +3251,11 @@ class App:
    elif v.get('duration'):textline(duration_label(v['duration'],True),12,MUTED)
    stats=discovery_stats(v)
    if stats:textline(stats,11,MUTED)
-   if preview is None:stars(rating(v),28,BG)
+   if preview is None:
+    stars(rating(v),28,BG)
+    if 'rental_until' in v:
+     textline(f'Rented · {self.rental_days(v)} days left',11,GOLD)
+     row([('Keep permanently',lambda:self.keep_rental(v))])
    def add_preview():
     class Proxy:
      def configure(self,**kw):pass
@@ -3298,10 +3340,16 @@ class App:
     if remember:st['browser']=browser; st['browser_remember']=True; self.save()
    if browser:subprocess.Popen([browser,v['url']])
    elif not webbrowser.open(v['url']):raise RuntimeError('Could not open the default browser.')
-   if not preview:v['opened']=now(); self.save()
+   if not preview:
+    v['opened']=now()
+    if 'rental_until' in v:v['rental_until']=time.time()+30*86400
+    self.save()
    self.music.watch()
   except Exception as e:messagebox.showerror('Browser',str(e))
- def toggle(self,v,k):v[k]=not v.get(k); self.save(); self.video(v)
+ def toggle(self,v,k):
+  v[k]=not v.get(k)
+  if k=='fav' and v[k]:v.pop('rental_until',None)
+  self.save(); self.video(v)
  def delete(self,v):
   if messagebox.askyesno('Delete','Delete video and all its journal entries?'): self.d['videos'].remove(v); self.save(); self.show('Home')
  def del_entry(self,v,e):
@@ -3443,6 +3491,7 @@ class App:
     self.d['settings']['blacklist_warning_seen']=hide.get()
    if e:v['entries'][v['entries'].index(e)]=item
    else:v['entries'].append(item)
+   v.pop('rental_until',None)
    # A saved rating starts a fresh Home cooldown, independent of exposure count.
    self.d.setdefault('home_exposures',{})[v['id']]={'count':0,'until':time.time()+86400*int(self.d['settings'].get('home_cooldown_days',30))}
    self.save(); w.destroy(); self.video(v)
@@ -3537,6 +3586,8 @@ class App:
    if not n or any(p is not playlist and p['name'].casefold()==n.casefold() for p in self.d['playlists']):messagebox.showwarning('Playlist','Enter a unique playlist name.',parent=w); return
    p=playlist if playlist is not None else {'id':uid()}; p.update(name=n,icon=selected.get(),videos=list(order))
    if playlist is None:self.d['playlists'].append(p)
+   for v in self.d['videos']:
+    if v['id'] in order:v.pop('rental_until',None)
    self.save(); w.destroy(); self.show('Playlist: '+n)
   self.btn(footer,'✓ Save playlist',save).pack(side='right'); w.deiconify(); self.rounded_dialog(w,self.root); w.grab_set(); entry.focus_set()
  def add_playlist(self,v):
