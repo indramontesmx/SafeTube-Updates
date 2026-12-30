@@ -1831,8 +1831,8 @@ class App:
    if not any(x['id']==k or x['name'].casefold()==n.casefold() for x in categories):categories.append({'id':k,'name':n,'icon':i})
   return categories
  def edit_creator_categories(self,c):
-  win=tk.Toplevel(self.root); win.withdraw(); win.configure(bg=EDGE); win.transient(self.root); win.overrideredirect(True)
-  w,h=min(760,self.root.winfo_width()-24),min(780,self.root.winfo_height()-24); win.geometry(f'{w}x{h}+{self.root.winfo_rootx()+max(0,(self.root.winfo_width()-w)//2)}+{self.root.winfo_rooty()+max(0,(self.root.winfo_height()-h)//2)}'); win.deiconify(); win.grab_set(); win.focus_set()
+  win=tk.Toplevel(self.root); win.withdraw(); win.configure(bg=EDGE); win.overrideredirect(True); win.attributes('-topmost',True)
+  w,h=min(760,self.root.winfo_width()-24),min(780,self.root.winfo_height()-24); win.geometry(f'{w}x{h}+{self.root.winfo_rootx()+max(0,(self.root.winfo_width()-w)//2)}+{self.root.winfo_rooty()+max(0,(self.root.winfo_height()-h)//2)}')
   area=tk.Frame(win,bg=BG); area.pack(fill='both',expand=True,padx=1,pady=1)
   canvas=tk.Canvas(area,bg=BG,highlightthickness=0); sb=tk.Scrollbar(area,command=canvas.yview,width=9,bg='#454545',troughcolor='#171717',activebackground='#606060',relief='flat',bd=0,highlightthickness=0,elementborderwidth=0); sb.pack(side='right',fill='y'); canvas.pack(side='left',fill='both',expand=True); canvas.configure(yscrollcommand=sb.set)
   body=tk.Frame(canvas,bg=BG); window=canvas.create_window((0,0),window=body,anchor='nw')
@@ -1870,6 +1870,9 @@ class App:
   def wheel(e):
    canvas.yview_scroll(-int(e.delta/120) if abs(e.delta)>=120 else (-1 if e.delta>0 else 1),'units'); return 'break'
   win.bind('<MouseWheel>',wheel)
+  win.update_idletasks(); win.deiconify(); win.lift(); win.focus_force()
+  # Non-modal: a hidden dialog must never lock the main application.
+  win.after(100,lambda:win.lift() if win.winfo_exists() else None)
  def sorted_saved_creators(self):
   rows=list(self.d.get('creators',[]))
   active=getattr(self,'creator_category_filter','')
