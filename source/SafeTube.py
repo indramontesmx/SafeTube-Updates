@@ -1480,6 +1480,7 @@ class App:
    result[0]=value; w.destroy()
   self.btn(w,'Add permanently',lambda:choose(False)).pack(fill='x',padx=24,pady=6)
   self.btn(w,'Rent for 30 days',lambda:choose(True)).pack(fill='x',padx=24,pady=6)
+  self.btn(w,'Watch once',lambda:choose('once')).pack(fill='x',padx=24,pady=6)
   self.label(w,'Rentals expire after 30 days of inactivity. Watch Now resets the timer.',10,fg=MUTED,wraplength=360).pack(padx=24,pady=8)
   self.btn(w,'Cancel',w.destroy).pack(pady=10)
   w.update_idletasks(); w.geometry('+%d+%d'%(max(0,self.root.winfo_rootx()+(self.root.winfo_width()-w.winfo_reqwidth())//2),max(0,self.root.winfo_rooty()+(self.root.winfo_height()-w.winfo_reqheight())//2)))
@@ -1501,7 +1502,7 @@ class App:
   expired=set(); changed=False
   for v in self.d['videos']:
    if 'rental_until' not in v:continue
-   if v.get('entries') or v.get('fav') or v['id'] in protected:
+   if v.get('entries') or v.get('fav') or v.get('meh') or v['id'] in protected:
     v.pop('rental_until',None); changed=True
    elif isinstance(v['rental_until'],(int,float)) and v['rental_until']<=time.time():expired.add(v['id'])
   if expired:
@@ -1515,6 +1516,8 @@ class App:
   if kind=='video':
    rental=self.rental_choice()
    if rental is None:return
+   if rental=='once':
+    self.once_permission=(item['id'],time.monotonic()+60); return
    x=item['id']; v={'id':uid(),'youtube_id':x,'url':'https://www.youtube.com/watch?v='+x,'title':item['title'],'description':item['description'],'description_complete':item.get('description_complete',False),'duration':item['duration'],'created':now(),'entries':[],'channel':item['channel'],'channel_url':'https://www.youtube.com/channel/'+item['channel_id']}
    v.update({k:item.get(k) for k in ('view_count','upload_date')})
    if item.get('image'):
@@ -3148,7 +3151,19 @@ class App:
    journal=self.icon_btn(row,'Review',lambda:self.entry(v)); journal.configure(width=44,height=44,padx=4,pady=4,highlightthickness=1,highlightbackground=EDGE); journal.pack(side='left',padx=4)
    meh=self.icon_btn(row,'Mehlist',lambda:self.toggle_meh(v),tooltip='Remove from Mehlist' if v.get('meh') else 'Add to Mehlist'); meh.configure(width=44,height=44,padx=4,pady=4,highlightthickness=1,highlightbackground=GOLD if v.get('meh') else EDGE); meh.pack(side='left',padx=4)
   if preview:
-   normal=Image.new('RGBA',(w+24,h+24)); normal.alpha_composite(im,(12,12)); btn.image=ImageTk.PhotoImage(normal); btn.configure(image=btn.image,state='disabled',disabledforeground='#aaaaaa',cursor='arrow',command=lambda:None)
+   normal=Image.new('RGBA',(w+24,h+24)); normal.alpha_composite(im,(12,12)); btn.image=ImageTk.PhotoImage(normal)
+   grey=btn.image
+   blue=Image.new('RGBA',(w,h)); bd=ImageDraw.Draw(blue)
+   for yy in range(h):
+    t=yy/(h-1); bd.line((0,yy,w,yy),fill=tuple(round(a+(b-a)*t) for a,b in zip((53,177,255),(0,72,190))))
+   blue.putalpha(mask); tile=Image.new('RGBA',(w+24,h+24)); tile.alpha_composite(blue,(12,12)); enabled=ImageTk.PhotoImage(tile)
+   def tick():
+    if not btn.winfo_exists():return
+    ident,deadline=getattr(self,'once_permission',(None,0))
+    left=max(0,math.ceil(deadline-time.monotonic())) if ident==v['youtube_id'] else 0
+    btn.configure(image=enabled if left else grey,state='normal' if left else 'disabled',disabledforeground='#aaaaaa',cursor='hand2' if left else 'arrow',text=f'▶ Watch Now · {left//60}:{left%60:02d}' if left else '▶   Watch Now',command=lambda:self.watch(v,True))
+    btn.after(250,tick)
+   btn.once_images=(grey,enabled); tick()
    return
   glow_color=GOLD if self.skin=='Christmas Classic' else LINK
   frames=[]; active=[False]; job=[None]
@@ -3415,7 +3430,7 @@ class App:
     self.discovery_preview(preview)
    f=tk.Frame(c,bg=BG); widgets.append(f); self.watch_button(f,v,preview is not None,add_preview); f.update_idletasks(); c.create_window(x,y,window=f,anchor='n'); y+=f.winfo_reqheight()+8
    if preview is not None:
-    textline('Add the video to SafeTube before you can watch this video.',9,MUTED,gap=14)
+    textline('Choose Watch once or add this video to SafeTube.',9,MUTED,gap=14)
    else:row([(('✓  ' if v.get('later') else '')+'Watch later',lambda:self.toggle(v,'later')),('Edit metadata',lambda:self.edit(v)),('Add to playlist',lambda:self.add_playlist(v))])
    if v.get('description','').strip():
     def toggle_description():
@@ -3481,7 +3496,9 @@ class App:
   w.bind('<Escape>',lambda e:w.destroy()); w.update_idletasks(); w.geometry('+%d+%d'%(self.root.winfo_rootx()+max(0,(self.root.winfo_width()-w.winfo_reqwidth())//2),self.root.winfo_rooty()+max(0,(self.root.winfo_height()-w.winfo_reqheight())//2))); w.grab_set(); self.root.wait_window(w)
   return result[0]
  def watch(self,v,preview=False):
-  if preview:return
+  if preview:
+   ident,deadline=getattr(self,'once_permission',(None,0))
+   if ident!=v['youtube_id'] or time.monotonic()>=deadline:return
   try:
    st=self.d['settings']
    browser=st.get('browser','')
@@ -3490,6 +3507,9 @@ class App:
     if choice is None:return
     browser,remember=choice
     if remember:st['browser']=browser; st['browser_remember']=True; self.save()
+   if preview:
+    ident,deadline=getattr(self,'once_permission',(None,0))
+    if ident!=v['youtube_id'] or time.monotonic()>=deadline:return
    if browser:subprocess.Popen([browser,v['url']])
    elif not webbrowser.open(v['url']):raise RuntimeError('Could not open the default browser.')
    if not preview:
@@ -3497,13 +3517,14 @@ class App:
     if 'rental_until' in v:v['rental_until']=time.time()+30*86400
     self.save()
    self.music.watch()
-   if v in self.d['videos']:self.await_watch_return(v)
+   if preview:self.once_permission=(None,0)
+   if preview or v in self.d['videos']:self.await_watch_return(v,preview)
   except Exception as e:messagebox.showerror('Browser',str(e))
- def await_watch_return(self,v):
+ def await_watch_return(self,v,once=False):
   generation=getattr(self,'watch_return_generation',0)+1; self.watch_return_generation=generation
   departed=[False]; started=time.monotonic()
   def poll():
-   if generation!=self.watch_return_generation or v not in self.d['videos']:return
+   if generation!=self.watch_return_generation or (not once and v not in self.d['videos']):return
    try:
     if sys.platform=='win32':
      import ctypes
@@ -3517,22 +3538,30 @@ class App:
    except Exception:active=self.root.focus_displayof() is not None
    if not active:departed[0]=True
    elif departed[0]:
-    self.watch_feedback(v); return
+    self.watch_feedback(v,once); return
    elif time.monotonic()-started>30:return
    self.root.after(250,poll)
   self.root.after(100,poll)
- def watch_feedback(self,v):
+ def watch_feedback(self,v,once=False):
   old=getattr(self,'watch_feedback_panel',None)
   if old is not None and old.winfo_exists():old.destroy()
   panel=tk.Frame(self.root,bg=PANEL,highlightthickness=1,highlightbackground=EDGE,padx=24,pady=16); self.watch_feedback_panel=panel
   def close():
    if panel.winfo_exists():panel.destroy()
   def choose(action):
+   nonlocal v
+   if once:
+    existing=next((x for x in self.d['videos'] if x['youtube_id']==v['youtube_id']),None)
+    if existing is not None:v=existing
+   if action=='review':
+    close(); self.entry(v,on_cancel=lambda:self.watch_feedback(v,once)); return
+   if once:self.persist_once(v,action=='rent')
+   if v not in self.d['videos']:close(); return
+   if action in ('permanent','rent'):
+    close(); self.video(v); self.watch_feedback(v,True); return
    close()
-   if v not in self.d['videos']:return
    if action=='fav':
     v['fav']=True; v.pop('rental_until',None); self.save(); self.video(v)
-   elif action=='review':self.entry(v)
    elif action=='meh':
     if not v.get('meh'):self.toggle_meh(v)
   self.label(panel,'Welcome back!',17,bg=PANEL).pack()
@@ -3541,8 +3570,29 @@ class App:
   buttons=tk.Frame(panel,bg=PANEL); buttons.pack()
   for title,action in (('♡  Favourite','fav'),('Review it','review'),('Mehlist it','meh')):
    self.btn(buttons,title,lambda a=action:choose(a)).pack(side='left',padx=5)
+  if once:
+   status='Not saved' if v not in self.d['videos'] else ('Rented · 30 days' if 'rental_until' in v else 'Saved permanently')
+   self.label(panel,status,10,bg=PANEL,fg=MUTED).pack(pady=8)
+   extra=tk.Frame(panel,bg=PANEL); extra.pack()
+   permanent=self.btn(extra,'Add permanently',lambda:choose('permanent')); permanent.pack(side='left',padx=5)
+   rent=self.btn(extra,'Rent for 30 days',lambda:choose('rent')); rent.pack(side='left',padx=5)
+   if v in self.d['videos']:
+    rent.configure(state='disabled')
+    if 'rental_until' not in v:permanent.configure(state='disabled')
   self.btn(panel,'Not now',close).pack(pady=(10,0))
   panel.place(relx=.5,rely=.5,anchor='center'); panel.lift()
+ def persist_once(self,v,rental=False):
+  if v not in self.d['videos']:
+   raw=v.pop('preview_image',None)
+   if raw:
+    try:store_thumbnail_if_better(v['youtube_id'],raw)
+    except Exception:pass
+   v.setdefault('id',uid()); v.setdefault('created',now()); v['opened']=now()
+   if rental:v['rental_until']=time.time()+30*86400
+   self.d['videos'].append(v)
+   threading.Thread(target=upgrade_thumbnail,args=(v['youtube_id'],),daemon=True).start()
+  if not rental:v.pop('rental_until',None)
+  self.save()
  def toggle(self,v,k):
   v[k]=not v.get(k)
   if k=='fav' and v[k]:v.pop('rental_until',None)
@@ -3597,7 +3647,7 @@ class App:
    if hasattr(w,'_drag_origin'):
     x,y=w._drag_origin; w.geometry(f'+{max(0,event.x_root-x)}+{max(0,event.y_root-y)}')
   widget.bind('<Button-1>',start); widget.bind('<B1-Motion>',move)
- def entry(self,v,e=None):
+ def entry(self,v,e=None,on_cancel=None):
   w=tk.Toplevel(self.root); w.title('Edit Review' if e else 'Review'); w.configure(bg=BG); w.transient(self.root); w.overrideredirect(True)
   panel=tk.Frame(w,bg=BG,padx=22,pady=16); panel.pack(fill='both',expand=True)
   heading=tk.Frame(panel,bg=BG); heading.pack(pady=(0,10)); heading.icon=nav_icon('Review',FG); tk.Label(heading,image=heading.icon,bg=BG).pack(side='left',padx=8); self.label(heading,'Edit Review' if e else 'Review',18).pack(side='left')
@@ -3610,12 +3660,14 @@ class App:
    favourite.image=ImageTk.PhotoImage(heart.resize((32,32),Image.Resampling.LANCZOS)); favourite.configure(image=favourite.image)
   def toggle_favourite():
    v['fav']=not v.get('fav')
-   if v['fav']:v.pop('rental_until',None)
+   if v['fav']:self.persist_once(v)
    self.save(); paint_favourite()
   favourite=tk.Button(panel,bg=BG,activebackground=BG,bd=0,highlightthickness=0,cursor='hand2',command=toggle_favourite)
   favourite.place(x=0,y=0,anchor='nw'); paint_favourite()
   def cancel_review():
-   w.destroy(); self.video(v)
+   w.destroy()
+   if v in self.d['videos']:self.video(v)
+   if on_cancel and not v.get('fav'):on_cancel()
   w.protocol('WM_DELETE_WINDOW',cancel_review); w.bind('<Escape>',lambda event:cancel_review())
   self.label(panel,'Current overall rating',10,fg=MUTED).pack(); self.rating_widget(panel,rating(v),16).pack(pady=(0,12)); self.label(panel,'Your rating',12).pack()
   r=tk.StringVar(value=('S+' if e['rating']>5 else f"{e['rating']:g}") if e else '')
@@ -3702,6 +3754,7 @@ class App:
     if previous_grab is not None and previous_grab.winfo_exists():previous_grab.grab_set()
     if not accepted.get():return
     self.d['settings']['blacklist_warning_seen']=hide.get()
+   if v not in self.d['videos']:self.persist_once(v)
    if e:v['entries'][v['entries'].index(e)]=item
    else:v['entries'].append(item)
    v.pop('rental_until',None)
