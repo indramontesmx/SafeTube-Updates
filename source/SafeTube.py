@@ -153,39 +153,8 @@ def subtle_metal(w,h,bg):
 
 @lru_cache(maxsize=8)
 def christmas_texture(w,h,bg):
- artwork=BASE/'christmas-vintage-logo.png'
- if artwork.exists():
-  with Image.open(artwork) as source:
-   # Use the original dark evergreen grain, without duplicating the lettering.
-   tile=source.convert('RGB').crop((0,0,150,source.height))
-   surface=Image.new('RGB',(w,h),bg)
-   for x in range(0,w,tile.width):
-    for y in range(0,h,tile.height):
-     surface.paste(tile if (x//tile.width)%2==0 else ImageOps.mirror(tile),(x,y))
-   return Image.blend(surface,Image.new('RGB',(w,h),bg),.35)
- rng=random.Random(1225)
- tile=Image.new('RGB',(512,512),bg); d=ImageDraw.Draw(tile)
- base=ImageColor.getrgb(bg)
- for _ in range(18000):
-  x=rng.randrange(512); y=rng.randrange(512); v=rng.randint(-12,12)
-  d.point((x,y),fill=tuple(max(0,min(255,c+v)) for c in base))
- for _ in range(180):
-  x=rng.randrange(512); y=rng.randrange(512); length=rng.randint(12,45); angle=rng.uniform(0,6.28)
-  for j in range(7):
-   t=j/7; xx=x+math.cos(angle)*length*t; yy=y+math.sin(angle)*length*t
-   for side in (-1,1):
-    a=angle+side*1.1; n=12*(1-t)+3
-    d.line((xx,yy,xx+math.cos(a)*n,yy+math.sin(a)*n),fill=mix(bg,'#78916a',.22),width=1)
- for x,y in [(65,75),(310,210),(145,385),(440,445)]:
-  for j in range(3):
-   xx=x+j*7; yy=y+(j%2)*8
-   d.ellipse((xx,yy,xx+7,yy+7),fill=mix(bg,'#a83e46',.55))
- for x,y in [(240,65),(420,115),(70,270),(290,430)]:
-  d.line((x-5,y,x+5,y),fill=mix(bg,'#e6bb65',.45)); d.line((x,y-5,x,y+5),fill=mix(bg,'#e6bb65',.45))
- im=Image.new('RGB',(w,h),bg)
- for y in range(0,h,512):
-  for x in range(0,w,512):im.paste(tile,(x,y))
- return im
+ from intro import evergreen_texture
+ return evergreen_texture(w,h,bg)
 
 class TextureFrame(tk.Frame):
  # A placed backing image does not participate in pack/grid geometry.
