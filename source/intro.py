@@ -4,17 +4,12 @@ from pathlib import Path
 from PIL import Image, ImageTk, ImageDraw, ImageFilter, ImageChops, ImageFont, ImageColor
 
 def evergreen_texture(w,h,bg='#071a10'):
- # Generate a continuous, non-repeating velvet field at the requested resolution.
+ from PIL import ImageOps
  w,h=max(1,w),max(1,h)
- rng=random.Random(1225)
- def noise(a,b):
-  return Image.frombytes('L',(a,b),rng.randbytes(a*b)).resize((w,h),Image.Resampling.BICUBIC)
- fine=noise(w,h)
- medium=noise(max(2,w//7),max(2,h//7))
- broad=noise(max(3,w//100),max(3,h//100))
- grain=Image.blend(Image.blend(fine,medium,.48),broad,.36)
- rgb=ImageColor.getrgb(bg)
- return Image.merge('RGB',tuple(grain.point(lambda v,c=c,k=k:max(0,min(255,round(c+(v-128)*k)))) for c,k in zip(rgb,(.12,.24,.16))))
+ path=Path(__file__).resolve().parent/'christmas-vintage-texture.png'
+ with Image.open(path) as source:
+  im=ImageOps.fit(source.convert('RGB'),(w,h),method=Image.Resampling.LANCZOS)
+ return Image.blend(im,Image.new('RGB',(w,h),bg),.18 if bg=='#071a10' else .72)
 
 class Intro:
  def __init__(self, root, logo_path, done, skin=None, texture=None):
