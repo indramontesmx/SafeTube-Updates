@@ -1,7 +1,20 @@
 import tkinter as tk
-import time, math, io, wave, struct, os, hashlib
+import time, math, io, wave, struct, os, hashlib, random
 from pathlib import Path
-from PIL import Image, ImageTk, ImageDraw, ImageFilter, ImageChops, ImageFont
+from PIL import Image, ImageTk, ImageDraw, ImageFilter, ImageChops, ImageFont, ImageColor
+
+def evergreen_texture(w,h,bg='#071a10'):
+ # Generate a continuous, non-repeating velvet field at the requested resolution.
+ w,h=max(1,w),max(1,h)
+ rng=random.Random(1225)
+ def noise(a,b):
+  return Image.frombytes('L',(a,b),rng.randbytes(a*b)).resize((w,h),Image.Resampling.BICUBIC)
+ fine=noise(w,h)
+ medium=noise(max(2,w//7),max(2,h//7))
+ broad=noise(max(3,w//100),max(3,h//100))
+ grain=Image.blend(Image.blend(fine,medium,.48),broad,.36)
+ rgb=ImageColor.getrgb(bg)
+ return Image.merge('RGB',tuple(grain.point(lambda v,c=c,k=k:max(0,min(255,round(c+(v-128)*k)))) for c,k in zip(rgb,(.12,.24,.16))))
 
 class Intro:
  def __init__(self, root, logo_path, done, skin=None, texture=None):
@@ -22,6 +35,22 @@ class Intro:
    box=font.getbbox(message); mw,mh=box[2]-box[0]+4,box[3]-box[1]+4
    self.motto_mask=Image.new('L',(mw,mh)); ImageDraw.Draw(self.motto_mask).text((2-box[0],2-box[1]),message,font=font,fill=255)
    self.motto_item=self.c.create_image(self.width/2,self.height/2,state='hidden')
+  if self.christmas:
+   with Image.open(logo_path.parent/'christmas-vintage-logo.png') as art:
+    art=art.convert('RGB')
+    scale=min(self.width*.83/art.width,self.height*.62/art.height)
+    self.christmas_art=art.resize((max(1,round(art.width*scale)),max(1,round(art.height*scale))),Image.Resampling.LANCZOS)
+    background=evergreen_texture(self.width,self.height)
+    self.christmas_bg=ImageTk.PhotoImage(background,master=self.w)
+    self.c.create_image(0,0,anchor='nw',image=self.christmas_bg)
+   aw,ah=self.christmas_art.size
+   x,y=round((self.width-aw)/2),round((self.height-ah)/2)
+   self.christmas_dark=background.crop((x,y,x+aw,y+ah))
+   mask=Image.new('L',(aw,ah),0)
+   feather=max(2,round(min(aw,ah)*.045))
+   ImageDraw.Draw(mask).rectangle((feather,feather,aw-feather,ah-feather),fill=255)
+   mask=mask.filter(ImageFilter.GaussianBlur(feather*.45))
+   self.christmas_art=Image.composite(self.christmas_art,self.christmas_dark,mask)
   self.frame_dir=logo_path.parent/'intro_frames'; self.photo=None; self.last_logo=-1; self.last_text=None
   if self.texture is not None:
    # Derive the logo silhouette from the fully illuminated frame, excluding its soft glow.
@@ -68,12 +97,16 @@ class Intro:
   if t>=8: self.finish(); return
   self.animate_skip()
   if self.christmas:
-   i=min(119,int(t*15))
-   if i!=self.last_logo:
-    with Image.open(self.frame_dir/'christmas'/f'{i:03}.jpg') as im:
-     scale=min(self.width/im.width,self.height/im.height)
-     self.photo=ImageTk.PhotoImage(im.resize((max(1,round(im.width*scale)),max(1,round(im.height*scale))),Image.Resampling.BILINEAR),master=self.w)
-    self.c.itemconfigure(self.mark,image=self.photo,state='normal'); self.c.itemconfigure(self.text,state='hidden'); self.c.tag_raise(self.mark); self.c.tag_raise(self.skip); self.last_logo=i
+   clamp=lambda x:max(0,min(1,x))
+   smooth=lambda x:clamp(x)**2*(3-2*clamp(x))
+   level=round(48*smooth((t-2.6)/1.6)*smooth((8-t)/.65))
+   if level!=self.last_logo:
+    self.photo=ImageTk.PhotoImage(Image.blend(self.christmas_dark,self.christmas_art,level/48),master=self.w)
+    self.c.itemconfigure(self.mark,image=self.photo,state='normal' if level else 'hidden')
+    self.last_logo=level
+   motto=smooth((t-.2)/.8)*smooth((2.8-t)/.6)
+   self.c.itemconfigure(self.text,state='normal' if t<2.8 else 'hidden',fill='#%02x%02x%02x'%tuple(round(a+(b-a)*motto) for a,b in zip((3,15,8),(238,210,151))))
+   self.c.tag_raise(self.skip)
    self.job=self.w.after(33,self.safe_tick); return
   clamp=lambda x:max(0,min(1,x))
   smooth=lambda x:clamp(x)**2*(3-2*clamp(x))

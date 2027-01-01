@@ -14,6 +14,7 @@ from collections import OrderedDict
 def alpha_brand(im):
  from PIL import ImageFont
  im=im.convert('RGBA')
+ if BG==SKINS['Christmas Classic'][0]:return im
  bounds=im.getchannel('A').point(lambda a:255 if a>32 else 0).getbbox()
  if bounds:
   try:font=ImageFont.truetype('segoeuib.ttf',max(9,round(im.width*.06)))
@@ -152,29 +153,8 @@ def subtle_metal(w,h,bg):
 
 @lru_cache(maxsize=8)
 def christmas_texture(w,h,bg):
- rng=random.Random(1225)
- tile=Image.new('RGB',(512,512),bg); d=ImageDraw.Draw(tile)
- base=ImageColor.getrgb(bg)
- for _ in range(18000):
-  x=rng.randrange(512); y=rng.randrange(512); v=rng.randint(-12,12)
-  d.point((x,y),fill=tuple(max(0,min(255,c+v)) for c in base))
- for _ in range(180):
-  x=rng.randrange(512); y=rng.randrange(512); length=rng.randint(12,45); angle=rng.uniform(0,6.28)
-  for j in range(7):
-   t=j/7; xx=x+math.cos(angle)*length*t; yy=y+math.sin(angle)*length*t
-   for side in (-1,1):
-    a=angle+side*1.1; n=12*(1-t)+3
-    d.line((xx,yy,xx+math.cos(a)*n,yy+math.sin(a)*n),fill=mix(bg,'#78916a',.22),width=1)
- for x,y in [(65,75),(310,210),(145,385),(440,445)]:
-  for j in range(3):
-   xx=x+j*7; yy=y+(j%2)*8
-   d.ellipse((xx,yy,xx+7,yy+7),fill=mix(bg,'#a83e46',.55))
- for x,y in [(240,65),(420,115),(70,270),(290,430)]:
-  d.line((x-5,y,x+5,y),fill=mix(bg,'#e6bb65',.45)); d.line((x,y-5,x,y+5),fill=mix(bg,'#e6bb65',.45))
- im=Image.new('RGB',(w,h),bg)
- for y in range(0,h,512):
-  for x in range(0,w,512):im.paste(tile,(x,y))
- return im
+ from intro import evergreen_texture
+ return evergreen_texture(w,h,bg)
 
 class TextureFrame(tk.Frame):
  # A placed backing image does not participate in pack/grid geometry.
@@ -1236,7 +1216,7 @@ class App:
    self.label(content,'Welcome to SafeTube',26).pack(pady=(0,8))
    self.label(content,'A space for inspiration, creativity and intentional viewing.',14,fg=MUTED).pack(pady=6)
   elif self.skin=='Christmas Classic':
-   im=Image.open(BASE/'christmas_logo.png'); im.thumbnail((430,145)); w.christmas_logo=ImageTk.PhotoImage(alpha_brand(im)); tk.Label(content,image=w.christmas_logo,bg=BG).pack(pady=20)
+   im=Image.open(BASE/'christmas-vintage-logo.png'); im.thumbnail((430,145)); w.christmas_logo=ImageTk.PhotoImage(alpha_brand(im)); tk.Label(content,image=w.christmas_logo,bg=BG).pack(pady=20)
    self.label(content,'Merry Christmas & welcome to SafeTube',26,fg=GOLD).pack(pady=(0,8))
    self.label(content,'A little peace. A little wonder. Make time for what matters.',14,fg=MUTED).pack(pady=6)
   elif hasattr(self,'logo'): tk.Label(content,image=self.logo,bg=BG).pack(pady=20)
@@ -1836,7 +1816,7 @@ class App:
     for widget in (avatar,name):widget.configure(cursor='hand2'); widget.bind('<Button-1>',lambda e,cr=creator:self.show('Creator: '+cr['id']))
    if not creators:self.label(strip,'Add your favourite creators to make this space your own.',11,bg=PANEL,fg=MUTED,wraplength=320).pack(pady=8)
   greeting=tk.Frame(center,bg=BG); greeting.pack(fill='both',expand=True); content=tk.Frame(greeting,bg=BG); content.place(relx=.5,rely=.45,anchor='center')
-  home_logo=Image.open(BASE/('christmas_logo.png' if self.skin=='Christmas Classic' else 'bliss_logo.png' if self.skin=='Bliss' else 'logo.webp')).convert('RGBA')
+  home_logo=Image.open(BASE/('christmas-vintage-logo.png' if self.skin=='Christmas Classic' else 'bliss_logo.png' if self.skin=='Bliss' else 'logo.webp')).convert('RGBA')
   bounds=home_logo.getchannel('A').point(lambda a:255 if a>32 else 0).getbbox()
   if bounds:home_logo=home_logo.crop(bounds)
   if self.skin=='Obsidian':
@@ -1913,7 +1893,7 @@ class App:
   c.bind('<Configure>',draw); c.bind('<Button-1>',move)
 
  def load_logo(self):
-  im=Image.open(BASE/('christmas_logo.png' if self.skin=='Christmas Classic' else 'bliss_logo.png' if self.skin=='Bliss' else 'logo.webp')).convert('RGBA')
+  im=Image.open(BASE/('christmas-vintage-logo.png' if self.skin=='Christmas Classic' else 'bliss_logo.png' if self.skin=='Bliss' else 'logo.webp')).convert('RGBA')
   im.thumbnail((185,65),Image.Resampling.LANCZOS)
   self.logo=ImageTk.PhotoImage(alpha_brand(im))
 
