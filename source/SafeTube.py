@@ -4112,10 +4112,27 @@ class App:
   self.update_label=self.label(panel,self.update_status,11,bg=PANEL,wraplength=360,justify='center'); self.update_label.pack(pady=8)
   self.update_bar=tk.Canvas(panel,width=360,height=8,bg=RECESS,highlightthickness=0); self.update_bar.pack(pady=4)
   self.update_bar.bind('<Configure>',lambda e:self.paint_update_progress())
-  actions=tk.Frame(panel,bg=PANEL); actions.pack(pady=(8,0))
-  self.btn(actions,'Check for updates',lambda:self.check_updates(False)).pack(side='left',padx=4)
-  self.btn(actions,'Download, install and restart',self.install_update).pack(side='left',padx=4)
+  self.update_actions=tk.Frame(panel,bg=PANEL); self.update_actions.pack(pady=(8,0))
+  self.update_action_mode=None; self.refresh_update_actions()
   self.update_preferences(self.main)
+ def refresh_update_actions(self):
+  if self.view!='Updates' or not hasattr(self,'update_actions') or not self.update_actions.winfo_exists():return
+  m=self.update_offer
+  mode='busy' if self.update_busy else ('offer' if m and self.update_status.startswith('Version ') and self.d['settings'].get('dismissed_update_version')!=m['version'] else 'check')
+  if mode==self.update_action_mode:return
+  self.update_action_mode=mode; actions=self.update_actions
+  for child in actions.winfo_children():child.destroy()
+  if mode=='offer':
+   buttons=tk.Frame(actions,bg=PANEL); buttons.pack()
+   def no():
+    self.d['settings']['dismissed_update_version']=m['version']; self.save(); self.dismiss_update_notice(); self.update_message('Update postponed.'); self.refresh_update_actions()
+   self.btn(buttons,'Yes',self.install_update).pack(side='left',padx=8)
+   self.btn(buttons,'No',no).pack(side='left',padx=8)
+   self.label(actions,'SafeTube will automatically restart.',9,bg=PANEL,fg=MUTED).pack(pady=(8,0))
+  elif mode=='check':
+   def check():
+    self.d['settings'].pop('dismissed_update_version',None); self.save(); self.check_updates(False)
+   self.btn(actions,'Check for updates',check).pack()
  def paint_update_progress(self):
   if self.view!='Updates' or not hasattr(self,'update_bar') or not self.update_bar.winfo_exists():return
   c=self.update_bar; c.delete('all'); w=c.winfo_width(); h=8
@@ -4157,11 +4174,11 @@ class App:
       self.btn(b,'Close',self.dismiss_update_notice).pack(pady=6)
     elif kind=='checked':
      m,automatic=value
-     if tuple(map(int,m['version'].split('.')))<=tuple(map(int,VERSION.split('.'))):self.update_message('You’re up to date! SafeTube '+VERSION+' is the latest version.')
+     if tuple(map(int,m['version'].split('.')))<=tuple(map(int,VERSION.split('.'))):self.update_offer=None; self.update_message('You’re up to date! SafeTube '+VERSION+' is the latest version.')
      else:
       self.update_offer=m; self.update_message('Version '+m['version']+' is available.\n'+str(m.get('notes','')))
       if m.get('prerelease') and not self.d['settings'].get('include_prereleases',False):
-       self.update_offer=None; self.dismiss_update_notice(); continue
+       self.update_offer=None; self.dismiss_update_notice(); self.update_message('No eligible stable update is available.'); continue
       if automatic and self.d['settings'].get('auto_updates',False) and not self.d['settings'].get('include_prereleases',False):self.install_update()
       else:self.show_update_notice(m)
     elif kind=='downloaded':
@@ -4173,6 +4190,7 @@ class App:
    if self.update_busy and self.update_status.startswith('Checking'):self.update_label.configure(text='Checking for updates'+'.'*(1+int(time.monotonic()*3)%3))
    elif self.update_busy and self.update_progress is not None:self.update_label.configure(text=self.update_status+'  '+str(int(self.update_progress*100))+'%')
    self.paint_update_progress()
+   self.refresh_update_actions()
   self.paint_update_popup()
   self.root.after(100,self.update_poll)
  def paint_update_popup(self):
