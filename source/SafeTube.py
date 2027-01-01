@@ -14,7 +14,9 @@ from collections import OrderedDict
 def alpha_brand(im):
  from PIL import ImageFont
  im=im.convert('RGBA')
- if BG==SKINS['Christmas Classic'][0]:return im
+ if BG==SKINS['Christmas Classic'][0]:
+  from intro import christmas_logo
+  return christmas_logo(im)
  bounds=im.getchannel('A').point(lambda a:255 if a>32 else 0).getbbox()
  if bounds:
   try:font=ImageFont.truetype('segoeuib.ttf',max(9,round(im.width*.06)))
@@ -180,7 +182,7 @@ class TextureFrame(tk.Frame):
 
 class MetalCanvas(tk.Canvas):
  def __init__(self,*args,**kwargs):
-  super().__init__(*args,**kwargs); self.metal_enabled=BG==SKINS['Obsidian'][0]; self.metal_size=None
+  super().__init__(*args,**kwargs); self.metal_enabled=BG in (SKINS['Obsidian'][0],SKINS['Christmas Classic'][0]); self.metal_size=None
   if self.metal_enabled:
    tag='SafeTubeMetal_'+str(self).replace('.','_'); self.bindtags((tag,)+self.bindtags()); self.bind_class(tag,'<Configure>',lambda e:self.paint_metal(),add='+')
    self.bind('<Destroy>',lambda e:self.unbind_class(tag,'<Configure>'),add='+')
@@ -189,7 +191,7 @@ class MetalCanvas(tk.Canvas):
   w,h=self.winfo_width(),self.winfo_height()
   if w<2 or h<2:return
   if self.metal_size!=(w,h):
-   self.metal_photo=ImageTk.PhotoImage(subtle_metal(w,h,BG) if getattr(self,"metal_strength",1)==.25 else metal_texture(w,h)); self.metal_size=(w,h)
+   self.metal_photo=ImageTk.PhotoImage(christmas_texture(w,h,BG) if BG==SKINS["Christmas Classic"][0] else subtle_metal(w,h,BG) if getattr(self,"metal_strength",1)==.25 else metal_texture(w,h)); self.metal_size=(w,h)
   if not self.find_withtag('metal_bg'):self.create_image(0,self.canvasy(0),anchor='nw',image=self.metal_photo,tags='metal_bg')
   else:self.itemconfigure('metal_bg',image=self.metal_photo); self.coords('metal_bg',0,self.canvasy(0))
   self.tag_lower('metal_bg')
@@ -198,7 +200,7 @@ class MetalCanvas(tk.Canvas):
   if not hasattr(self,'glass_cache'):self.glass_cache={}
   key=(w,h,radius,PANEL)
   if key not in self.glass_cache:
-   im=Image.new('RGBA',(w,h)); ImageDraw.Draw(im).rounded_rectangle((0,0,w-1,h-1),radius=radius,fill=(*ImageColor.getrgb(PANEL),128))
+   im=Image.new('RGBA',(w,h)); ImageDraw.Draw(im).rounded_rectangle((0,0,w-1,h-1),radius=radius,fill=(*ImageColor.getrgb(PANEL),48 if BG==SKINS['Christmas Classic'][0] else 128))
    self.glass_cache[key]=ImageTk.PhotoImage(im)
   return self.create_image(x,y,image=self.glass_cache[key],anchor='nw',tags=tags)
  def configure(self,cnf=None,**kw):
@@ -1766,7 +1768,7 @@ class App:
     except (ValueError,KeyError,TypeError):continue
    if scores:ranked.append((sum(scores)/len(scores),len(scores),v))
   ranked.sort(key=lambda x:(-x[0],-x[1],x[2]['title'].casefold(),x[2]['id']))
-  if self.skin=='Obsidian':
+  if self.skin in ('Obsidian','Christmas Classic'):
    rows.destroy(); c.destroy()
    c=MetalCanvas(board,bg=BG,highlightthickness=0,yscrollincrement=1); c.smooth_wheel=True; c.wheel_target=None; c.wheel_job=None; c.pack(fill='both',expand=True); sb.command=lambda *args:self.direct_scroll(c,*args); c.configure(yscrollcommand=sb.set); self.active_canvas=c
    refs=[]
@@ -1799,7 +1801,7 @@ class App:
     title=self.label(info,v['title'] if len(v['title'])<=48 else v['title'][:45]+'…',10,bg=PANEL,wraplength=180,justify='left',anchor='w',cursor='hand2'); title.pack(fill='x'); title.bind('<Button-1>',lambda e,v=v:self.video(v))
     self.rating_widget(info,min(5.5,int(score*2+.5)/2),11,PANEL).pack(anchor='w')
   center=tk.Frame(body,bg=BG); center.pack(side='left',fill='both',expand=True)
-  if self.skin=='Obsidian':
+  if self.skin in ('Obsidian','Christmas Classic'):
    dock=MetalCanvas(center,bg=BG,height=184,highlightthickness=0); dock.pack(side='bottom',fill='x',pady=(12,0)); creators=self.d.get('creators',[]); chosen=random.sample(creators,min(5,len(creators))); dock_refs=[]
    def dock_layout(e):
     dock.delete('all'); dock_refs.clear(); dock.glass_panel(0,0,e.width,e.height); dock.create_text(15,20,text='Creators',fill=FG,font=('Segoe UI',16),anchor='nw'); link=dock.create_text(e.width-20,24,text='View all',fill=FG,anchor='ne'); dock.tag_bind(link,'<Button-1>',lambda ev:self.show('Creators'))
@@ -1819,7 +1821,7 @@ class App:
   home_logo=Image.open(BASE/('christmas-vintage-logo.png' if self.skin=='Christmas Classic' else 'bliss_logo.png' if self.skin=='Bliss' else 'logo.webp')).convert('RGBA')
   bounds=home_logo.getchannel('A').point(lambda a:255 if a>32 else 0).getbbox()
   if bounds:home_logo=home_logo.crop(bounds)
-  if self.skin=='Obsidian':
+  if self.skin in ('Obsidian','Christmas Classic'):
    content.destroy(); gc=MetalCanvas(greeting,bg=BG,highlightthickness=0); gc.pack(fill='both',expand=True)
    brand=gc.create_image(0,0); quote=gc.create_text(0,0,text='',fill='#d8c49a',font=('Segoe UI',11),width=380,justify='center')
    class QuoteProxy:
