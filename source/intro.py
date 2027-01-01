@@ -1,7 +1,20 @@
 import tkinter as tk
-import time, math, io, wave, struct, os, hashlib
+import time, math, io, wave, struct, os, hashlib, random
 from pathlib import Path
-from PIL import Image, ImageTk, ImageDraw, ImageFilter, ImageChops, ImageFont
+from PIL import Image, ImageTk, ImageDraw, ImageFilter, ImageChops, ImageFont, ImageColor
+
+def evergreen_texture(w,h,bg='#071a10'):
+ # Generate a continuous, non-repeating velvet field at the requested resolution.
+ w,h=max(1,w),max(1,h)
+ rng=random.Random(1225)
+ def noise(a,b):
+  return Image.frombytes('L',(a,b),rng.randbytes(a*b)).resize((w,h),Image.Resampling.BICUBIC)
+ fine=noise(w,h)
+ medium=noise(max(2,w//7),max(2,h//7))
+ broad=noise(max(3,w//100),max(3,h//100))
+ grain=Image.blend(Image.blend(fine,medium,.48),broad,.36)
+ rgb=ImageColor.getrgb(bg)
+ return Image.merge('RGB',tuple(grain.point(lambda v,c=c,k=k:max(0,min(255,round(c+(v-128)*k)))) for c,k in zip(rgb,(.12,.24,.16))))
 
 class Intro:
  def __init__(self, root, logo_path, done, skin=None, texture=None):
@@ -27,13 +40,17 @@ class Intro:
     art=art.convert('RGB')
     scale=min(self.width*.83/art.width,self.height*.62/art.height)
     self.christmas_art=art.resize((max(1,round(art.width*scale)),max(1,round(art.height*scale))),Image.Resampling.LANCZOS)
-    strip=art.crop((0,0,150,art.height))
-    background=Image.new('RGB',(self.width,self.height))
-    for x in range(0,self.width,strip.width):
-     for y in range(0,self.height,strip.height):background.paste(strip,(x,y))
+    background=evergreen_texture(self.width,self.height)
     self.christmas_bg=ImageTk.PhotoImage(background,master=self.w)
     self.c.create_image(0,0,anchor='nw',image=self.christmas_bg)
-   self.christmas_dark=Image.new('RGB',self.christmas_art.size,(3,15,8))
+   aw,ah=self.christmas_art.size
+   x,y=round((self.width-aw)/2),round((self.height-ah)/2)
+   self.christmas_dark=background.crop((x,y,x+aw,y+ah))
+   mask=Image.new('L',(aw,ah),0)
+   feather=max(2,round(min(aw,ah)*.045))
+   ImageDraw.Draw(mask).rectangle((feather,feather,aw-feather,ah-feather),fill=255)
+   mask=mask.filter(ImageFilter.GaussianBlur(feather*.45))
+   self.christmas_art=Image.composite(self.christmas_art,self.christmas_dark,mask)
   self.frame_dir=logo_path.parent/'intro_frames'; self.photo=None; self.last_logo=-1; self.last_text=None
   if self.texture is not None:
    # Derive the logo silhouette from the fully illuminated frame, excluding its soft glow.
