@@ -21,10 +21,12 @@ jobs:
       - name: Prepare preview source
         shell: pwsh
         run: |
+          Copy-Item christmas-vintage-logo.png source/christmas-vintage-logo.png
+          Copy-Item christmas-vintage-background-reference.png source/christmas-vintage-background-reference.png
           python installer/build_icon.py
           python -m py_compile source/SafeTube.py source/music.py source/intro.py source/accounts.py source/account_storage.py source/account_ui.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python installer/prepare_windows.py 0.7.70
+          python installer/prepare_windows.py 0.7.71
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Copy-Item installer/SafeTube.ico source/SafeTube.ico
           python -m py_compile source/SafeTube.py
@@ -44,11 +46,11 @@ jobs:
         run: |
           choco install innosetup --yes --no-progress
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DBuildVersion=0.7.70 installer/SafeTube.iss
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DBuildVersion=0.7.71 installer/SafeTube.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         with:
-          name: SafeTube-Windows-x64-0.7.70
+          name: SafeTube-Windows-x64-0.7.71
           path: installer/output/*.exe
           if-no-files-found: error
       - name: Publish Windows release candidate
@@ -56,10 +58,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $file = 'installer/output/SafeTube-Setup-0.7.70-x64.exe'
+          $file = 'installer/output/SafeTube-Setup-0.7.71-x64.exe'
           $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
-          @{version='0.7.70';sha256=$hash;notes='Profile navigation fix'} | ConvertTo-Json | Set-Content installer/output/windows-update.json -Encoding utf8NoBOM
-          gh release create windows-v0.7.70 $file installer/output/windows-update.json --title "SafeTube 0.7.70 Windows release candidate" --notes "Prevent delayed profile rendering after navigating away." --prerelease --latest=false
+          @{version='0.7.71';sha256=$hash;notes='HD Christmas Vintage artwork'} | ConvertTo-Json | Set-Content installer/output/windows-update.json -Encoding utf8NoBOM
+          gh release create windows-v0.7.71 $file installer/output/windows-update.json --title "SafeTube 0.7.71 Windows release candidate" --notes "Use approved high-resolution Christmas artwork and eight-second cinematic." --prerelease --latest=false
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 # Retry after compact initialization fix
