@@ -14,6 +14,7 @@ from collections import OrderedDict
 def alpha_brand(im):
  from PIL import ImageFont
  im=im.convert('RGBA')
+ if BG==SKINS['Christmas Classic'][0]:return im
  bounds=im.getchannel('A').point(lambda a:255 if a>32 else 0).getbbox()
  if bounds:
   try:font=ImageFont.truetype('segoeuib.ttf',max(9,round(im.width*.06)))
@@ -152,6 +153,16 @@ def subtle_metal(w,h,bg):
 
 @lru_cache(maxsize=8)
 def christmas_texture(w,h,bg):
+ artwork=BASE/'christmas-vintage-logo.png'
+ if artwork.exists():
+  with Image.open(artwork) as source:
+   # Use the original dark evergreen grain, without duplicating the lettering.
+   tile=source.convert('RGB').crop((0,0,150,source.height))
+   surface=Image.new('RGB',(w,h),bg)
+   for x in range(0,w,tile.width):
+    for y in range(0,h,tile.height):
+     surface.paste(tile if (x//tile.width)%2==0 else ImageOps.mirror(tile),(x,y))
+   return Image.blend(surface,Image.new('RGB',(w,h),bg),.35)
  rng=random.Random(1225)
  tile=Image.new('RGB',(512,512),bg); d=ImageDraw.Draw(tile)
  base=ImageColor.getrgb(bg)
@@ -1236,7 +1247,7 @@ class App:
    self.label(content,'Welcome to SafeTube',26).pack(pady=(0,8))
    self.label(content,'A space for inspiration, creativity and intentional viewing.',14,fg=MUTED).pack(pady=6)
   elif self.skin=='Christmas Classic':
-   im=Image.open(BASE/'christmas_logo.png'); im.thumbnail((430,145)); w.christmas_logo=ImageTk.PhotoImage(alpha_brand(im)); tk.Label(content,image=w.christmas_logo,bg=BG).pack(pady=20)
+   im=Image.open(BASE/'christmas-vintage-logo.png'); im.thumbnail((430,145)); w.christmas_logo=ImageTk.PhotoImage(alpha_brand(im)); tk.Label(content,image=w.christmas_logo,bg=BG).pack(pady=20)
    self.label(content,'Merry Christmas & welcome to SafeTube',26,fg=GOLD).pack(pady=(0,8))
    self.label(content,'A little peace. A little wonder. Make time for what matters.',14,fg=MUTED).pack(pady=6)
   elif hasattr(self,'logo'): tk.Label(content,image=self.logo,bg=BG).pack(pady=20)
@@ -1836,7 +1847,7 @@ class App:
     for widget in (avatar,name):widget.configure(cursor='hand2'); widget.bind('<Button-1>',lambda e,cr=creator:self.show('Creator: '+cr['id']))
    if not creators:self.label(strip,'Add your favourite creators to make this space your own.',11,bg=PANEL,fg=MUTED,wraplength=320).pack(pady=8)
   greeting=tk.Frame(center,bg=BG); greeting.pack(fill='both',expand=True); content=tk.Frame(greeting,bg=BG); content.place(relx=.5,rely=.45,anchor='center')
-  home_logo=Image.open(BASE/('christmas_logo.png' if self.skin=='Christmas Classic' else 'bliss_logo.png' if self.skin=='Bliss' else 'logo.webp')).convert('RGBA')
+  home_logo=Image.open(BASE/('christmas-vintage-logo.png' if self.skin=='Christmas Classic' else 'bliss_logo.png' if self.skin=='Bliss' else 'logo.webp')).convert('RGBA')
   bounds=home_logo.getchannel('A').point(lambda a:255 if a>32 else 0).getbbox()
   if bounds:home_logo=home_logo.crop(bounds)
   if self.skin=='Obsidian':
@@ -1913,7 +1924,7 @@ class App:
   c.bind('<Configure>',draw); c.bind('<Button-1>',move)
 
  def load_logo(self):
-  im=Image.open(BASE/('christmas_logo.png' if self.skin=='Christmas Classic' else 'bliss_logo.png' if self.skin=='Bliss' else 'logo.webp')).convert('RGBA')
+  im=Image.open(BASE/('christmas-vintage-logo.png' if self.skin=='Christmas Classic' else 'bliss_logo.png' if self.skin=='Bliss' else 'logo.webp')).convert('RGBA')
   im.thumbnail((185,65),Image.Resampling.LANCZOS)
   self.logo=ImageTk.PhotoImage(alpha_brand(im))
 
