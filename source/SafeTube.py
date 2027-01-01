@@ -39,7 +39,7 @@ class ExitDiagnostics:
    if self.path.exists():
     prior=self.path.read_text(encoding='utf8',errors='replace')
     native=self.fault_path.read_text(encoding='utf8',errors='replace') if self.fault_path.exists() else ''
-    status='Normal shutdown' if prior.rstrip().endswith('SESSION CLOSED NORMALLY') and not native.strip() else 'Unexpected or unconfirmed shutdown'
+    status='Normal shutdown' if prior.rstrip().endswith('SESSION CLOSED NORMALLY') and not native.strip() and 'Suspicious modal lockout detected' not in prior else 'Unexpected or unconfirmed shutdown'
     self.previous=status+'\n'+prior+ ('\nNative fault output:\n'+native if native else '')
     if status.startswith('Unexpected') and not native:self.previous+='\nIf no exception is recorded, the exact cause is unknown (for example forced termination or power loss).'
     (DATA/'last-exit-report.txt').write_text(self.previous,encoding='utf8')
@@ -829,15 +829,55 @@ class App:
    self.root.after_idle(lambda:self.root.attributes('-alpha',1.0))
   self.root.after_idle(reveal_ready)
   if DIAG and DIAG.previous:self.root.after(700,self.exit_report)
-  def heartbeat():
-   if DIAG:DIAG.record('Heartbeat | page: '+str(getattr(self,'view','Home')).split(':')[0])
-   self.root.after(30000,heartbeat)
-  self.root.after(30000,heartbeat)
+  self._modal_last=None; self._modal_bad_since=None; self._modal_heartbeat=0
+  self.root.bind_all('<Control-Shift-Escape>',self.recover_modal,add='+')
+  self.root.after(1000,self.modal_watchdog)
   self.music.startup()
   self.schedule_spotlight()
   self.update_busy=False; self.update_status="Ready to check for updates."; self.update_offer=None; self.update_queue=queue.Queue()
   self.root.after(200,self.update_poll); self.root.after(350,self.update_startup)
   self.root.after(5000,self.check_redemption)
+ def recover_modal(self,event=None):
+  try:
+   grab=self.root.grab_current()
+   if grab is not None:
+    if DIAG:DIAG.record('Modal recovery requested | grab='+str(grab))
+    grab.grab_release()
+    if grab.winfo_toplevel()!=self.root:grab.winfo_toplevel().destroy()
+    self.root.lift(); self.root.focus_set()
+  except Exception:
+   if DIAG:DIAG.record('Modal recovery failed | '+traceback.format_exc())
+  return 'break'
+ def modal_watchdog(self):
+  try:
+   now=time.monotonic(); grab=self.root.grab_current()
+   if grab is not None:
+    w=grab.winfo_toplevel(); x,y=w.winfo_rootx(),w.winfo_rooty(); width,height=w.winfo_width(),w.winfo_height()
+    visible=bool(w.winfo_viewable()) and w.state() not in ('withdrawn','iconic')
+    offscreen=x+width<=self.root.winfo_vrootx() or y+height<=self.root.winfo_vrooty() or x>=self.root.winfo_vrootx()+self.root.winfo_vrootwidth() or y>=self.root.winfo_vrooty()+self.root.winfo_vrootheight()
+    title=w.title() if isinstance(w,tk.Toplevel) else 'Main window'
+    state=f'grab={grab} | title={title} | visible={visible} | geometry={width}x{height}+{x}+{y} | focus={self.root.focus_get()}'
+    if state!=self._modal_last and DIAG:DIAG.record('Modal state | '+state)
+    self._modal_last=state
+    if not visible or offscreen:
+     if self._modal_bad_since is None:self._modal_bad_since=now
+     elif now-self._modal_bad_since>=3:
+      if DIAG:DIAG.record('Suspicious modal lockout detected | '+state)
+      if w!=self.root:
+       w.geometry('+%d+%d'%(self.root.winfo_rootx()+max(0,(self.root.winfo_width()-width)//2),self.root.winfo_rooty()+max(0,(self.root.winfo_height()-height)//2)))
+       w.deiconify(); w.lift()
+      self.recover_modal()
+      self._modal_bad_since=None
+    else:self._modal_bad_since=None
+   else:
+    if self._modal_last is not None and DIAG:DIAG.record('Modal grab released')
+    self._modal_last=None; self._modal_bad_since=None
+   if now-self._modal_heartbeat>=15:
+    if DIAG:DIAG.record('Heartbeat | page: '+str(getattr(self,'view','Home')).split(':')[0]+' | '+(self._modal_last or 'no modal grab'))
+    self._modal_heartbeat=now
+  except Exception:
+   if DIAG:DIAG.record('Modal watchdog error | '+traceback.format_exc())
+  finally:self.root.after(1000,self.modal_watchdog)
  def exit_report(self):
   if not DIAG or not DIAG.previous:return
   w=tk.Toplevel(self.root); w.title('SafeTube Exit Log'); w.configure(bg=BG); w.transient(self.root)
@@ -845,11 +885,11 @@ class App:
   w.geometry(f'{width}x{height}+{max(0,(w.winfo_screenwidth()-width)//2)}+{max(0,(w.winfo_screenheight()-height)//2)}')
   self.label(w,'Previous session exit log',20).pack(pady=(16,6))
   self.label(w,DIAG.previous.splitlines()[0],12,fg=MUTED).pack(pady=(0,10))
+  actions=tk.Frame(w,bg=BG); actions.pack(side='bottom',fill='x',padx=16,pady=12)
   body=tk.Frame(w,bg=BG); body.pack(fill='both',expand=True,padx=16)
   sb=DarkScrollbar(body,orient='vertical'); sb.pack(side='right',fill='y')
-  report=tk.Text(body,wrap='word',bg=RECESS,fg=FG,insertbackground=FG,font=('Consolas',10),yscrollcommand=sb.set)
+  report=tk.Text(body,wrap='word',bg='#101010',fg='#eeeeee',insertbackground='#eeeeee',font=('Consolas',10),yscrollcommand=sb.set,height=10)
   report.pack(fill='both',expand=True); sb.configure(command=report.yview); report.insert('1.0',DIAG.previous); report.configure(state='disabled')
-  actions=tk.Frame(w,bg=BG); actions.pack(fill='x',padx=16,pady=12)
   def copy():
    self.root.clipboard_clear(); self.root.clipboard_append(DIAG.previous); copied.configure(text='Copied')
   copied=self.btn(actions,'Copy report',copy); copied.pack(side='left')
