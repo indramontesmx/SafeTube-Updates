@@ -2150,6 +2150,8 @@ class App:
     lines.append(remaining[:n].rstrip()+('...' if index==1 else '')); remaining=remaining[n:].lstrip()
    video.create_text(10,169,text='\n'.join(lines),anchor='nw',fill=FG,font=font,tags='play')
    views=discovery_stats(item).split(' · ')[0] if item.get('view_count') is not None else 'Views unavailable'
+   if not library_mode:
+    views=discovery_stats(item) or 'Video statistics unavailable'
    video.create_text(10,213,text=views,anchor='w',fill=MUTED,font=('Segoe UI',9),tags='play')
    def visit(e):
     self.creator_hover_close()
