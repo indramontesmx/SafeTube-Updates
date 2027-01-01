@@ -1531,7 +1531,7 @@ class App:
     if token!=self.token:return
     try:raw=result.get_nowait()
     except queue.Empty:self.root.after(80,poll); return
-    if raw:v['preview_image']=raw; self.video(v,preview=item)
+    if raw:item['image']=raw; v['preview_image']=raw; self.video(v,preview=item)
    threading.Thread(target=work,daemon=True).start(); self.root.after(80,poll)
  def discovery_added(self,item,kind):
   if kind=='video':return any(v.get('youtube_id')==item['id'] for v in self.d['videos'])
@@ -3552,7 +3552,7 @@ class App:
     class Proxy:
      def configure(self,**kw):pass
     self.discovery_add(preview,'video',Proxy())
-    self.discovery_preview(preview)
+    if self.discovery_added(preview,'video'):self.discovery_preview(preview)
    f=tk.Frame(c,bg=BG); widgets.append(f); self.watch_button(f,v,preview is not None,add_preview); f.update_idletasks(); c.create_window(x,y,window=f,anchor='n'); y+=f.winfo_reqheight()+8
    if preview is not None:
     textline('Choose Watch once or add this video to SafeTube.',9,MUTED,gap=14)
