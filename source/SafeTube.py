@@ -2939,7 +2939,7 @@ class App:
     if creator:c.create_text(138,y+60,text=creator['name'],anchor='sw',fill=MUTED,font=('Segoe UI',10),tags=tag)
     if creator_dates:
      c.create_text(138,y+66,text='  ·  '.join(creator_video_dates(v)),anchor='nw',fill=MUTED,font=('Segoe UI',10),tags=tag)
-    r=rating(v); label='S+' if r==5.5 else f'{r:.2f}'.rstrip('0').rstrip('.') if r else 'Unrated'
+    r=0 if v.get('meh') else rating(v); label='Meh' if v.get('meh') else 'S+' if r==5.5 else f'{r:.2f}'.rstrip('0').rstrip('.') if r else 'Unrated'
     c.create_text(w-18,y+38,text=label,anchor='e',fill=RED if r>5 else GOLD if r else MUTED,font=('Segoe UI',11),tags=tag)
     if r:
      star=self.cached_photo(self.star_cache,(r,16,PANEL,1),lambda:star_image(r,16,PANEL),512); photos[(i,'rating')]=star
@@ -3116,7 +3116,7 @@ class App:
      r=rating(v); card['starbg']='#%02x%02x%02x'%skin_surface(width+14,rh-8,TOP,PANEL,10).getpixel((15,min(rh-9,sy-y+15)))[:3]; size=min(16,max(8,(width-32)//5))
      if r:
       photo=stars(card,r,size); c.create_image(x,sy,image=photo,anchor='nw',tags=tags); c.create_text(x+photo.width()+4,sy,text='S+' if r==5.5 else f'{r:.2f}'.rstrip('0').rstrip('.'),anchor='nw',fill=RED if r>5 else GOLD,font=('Segoe UI',11),tags=tags)
-     else:c.create_text(x,sy,text='Unrated',anchor='nw',fill=MUTED,font=('Segoe UI',11),tags=tags)
+     else:c.create_text(x,sy,text='Meh' if v.get('meh') else 'Unrated',anchor='nw',fill=MUTED,font=('Segoe UI',11),tags=tags)
      card['note_lines']=max(0,min(3,(y+rh-16-(sy+24))//note_font.metrics('linespace'))) if home and cols==4 and not self.compact_display and ch>=440 else 3
      if card['entries'] and card['note_lines']:
       card['note']=c.create_text(x,sy+24,width=width,anchor='nw',font=note_font,tags=tags); paint_note(card)
@@ -3543,8 +3543,10 @@ class App:
    stats=discovery_stats(v)
    if stats:textline(stats,11,MUTED)
    if preview is None:
-    stars(rating(v),28,BG)
-    if v.get('meh'):textline('Mehlisted · Excluded from recommendations',11,MUTED)
+    if v.get('meh'):
+     textline('Meh',25,MUTED)
+     textline('Mehlisted · Excluded from recommendations',11,MUTED)
+    else:stars(rating(v),28,BG)
     if 'rental_until' in v:
      textline(f'Rented · {self.rental_days(v)} days left',11,GOLD)
      row([('Keep permanently',lambda:self.keep_rental(v)),('Stop renting',lambda:self.stop_rental(v))])
