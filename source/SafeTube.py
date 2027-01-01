@@ -3556,7 +3556,15 @@ class App:
      for i in range(5):
       cx=start+i*step+14; cy=y+15
       pts=[coord for j in range(10) for coord in (cx+math.cos(-math.pi/2+j*math.pi/5)*(13 if j%2==0 else 6),cy+math.sin(-math.pi/2+j*math.pi/5)*(13 if j%2==0 else 6))]
-      c.create_polygon(pts,fill='',outline='#777777' if i<r else '#414141',width=1.5)
+      c.create_polygon(pts,fill='',outline='#414141',width=1.5)
+      fraction=max(0,min(1,r-i)); cutoff=cx-13+26*fraction
+      if fraction:
+       for j in range(10):
+        ax,ay=pts[2*j:2*j+2]; k=(j+1)%10; bx1,by1=pts[2*k:2*k+2]
+        if ax>cutoff and bx1>cutoff:continue
+        if ax>cutoff:ay+=(by1-ay)*(cutoff-ax)/(bx1-ax); ax=cutoff
+        elif bx1>cutoff:by1=ay+(by1-ay)*(cutoff-ax)/(bx1-ax); bx1=cutoff
+        c.create_line(ax,ay,bx1,by1,fill='#777777',width=1.5)
      c.create_text(start+5*step+4,y+15,text=label,font=font,fill='#777777',anchor='w'); y+=40
      bf=tkfont.Font(root=c,family='Segoe UI',size=16); bx=x-(bf.measure('Blacklisted')+26)//2; by=y+12
      c.create_oval(bx,by-9,bx+18,by+9,outline='#b63e43',width=2)
