@@ -644,6 +644,17 @@ def relative_upload_date(raw):
  elif days>=1: count,unit=days,'day'
  else:return 'Today'
  return f'{count} {unit}{"s" if count!=1 else ""} ago'
+def creator_video_dates(v):
+ try:uploaded=relative_upload_date(v.get('upload_date') or '')
+ except (ValueError,TypeError):uploaded='Unknown'
+ try:added=date(v.get('created') or '')
+ except (ValueError,TypeError):added='Unknown'
+ return 'Uploaded: '+uploaded,'Added: '+added
+def creator_date_key(v,field):
+ try:
+  raw=v.get(field) or ''
+  return datetime.datetime.fromisoformat(raw.replace('Z','+00:00')).timestamp()
+ except (ValueError,TypeError,OverflowError,OSError):return None
 def subscriber_text(n):
  if n is None:return 'Subscriber count unavailable'
  return discovery_stats({'view_count':n}).split(' · ')[0].replace(' views',' subscribers').replace(' view',' subscriber')
@@ -2599,7 +2610,23 @@ class App:
   if online:self.discovery_search(query or c['name'],restore=True,creator=c,toolbar=controls)
   else:
    if query:vs=[v for v in vs if all(word in (v.get('title','')+' '+v.get('description','')).casefold() for word in query.casefold().split())]
-   self.virtual_grid(sorted(vs,key=lambda v:v['title'].casefold()),self.d['settings'],toolbar=controls)
+   options=('Upload date: newest first','Upload date: oldest first','Date added: newest first','Date added: oldest first','Title: A–Z')
+   settings=self.d['settings']; orders=settings.setdefault('creator_local_orders',{})
+   order=orders.get(c['id'],options[0])
+   if order not in options:order=options[0]
+   def change_local_order(value):
+    orders[c['id']]=value; self.save(); self.show('Creator: '+c['id'])
+   control=tk.Menubutton(switches,text=order+' ▾',bg=PANEL,fg=FG,activebackground=SELECT,activeforeground=FG,relief='flat',padx=10,pady=7)
+   menu=tk.Menu(control,tearoff=False,bg=PANEL,fg=FG,activebackground=SELECT,activeforeground=FG)
+   for value in options:menu.add_command(label=value,command=lambda value=value:change_local_order(value))
+   control.configure(menu=menu); control.pack(side='right',padx=4)
+   vs.sort(key=lambda v:v['title'].casefold())
+   if order!=options[4]:
+    field='upload_date' if order.startswith('Upload') else 'created'
+    known=[v for v in vs if creator_date_key(v,field) is not None]
+    unknown=[v for v in vs if creator_date_key(v,field) is None]
+    vs=sorted(known,key=lambda v:creator_date_key(v,field),reverse='newest' in order)+unknown
+   self.virtual_grid(vs,settings,toolbar=controls)
  def edit_creator(self,c):
   name=simpledialog.askstring('Edit creator','Creator name:',initialvalue=c['name'],parent=self.root)
   if name and name.strip():
@@ -2827,7 +2854,7 @@ class App:
  def list_view(self,vs):
   c=MetalCanvas(self.main,bg=BG,highlightthickness=0,yscrollincrement=18); self.active_canvas=c
   sb=DarkScrollbar(self.main,orient='vertical',command=c.yview); sb.pack(side='right',fill='y'); c.pack(fill='both',expand=True)
-  token=self.token; photos={}; pending=[None]; rh=82; last_region=[None]; last_scroll=[None]; last_render=[None]
+  token=self.token; photos={}; pending=[None]; creator_dates=self.view.startswith('Creator: '); rh=116 if creator_dates else 82; last_region=[None]; last_scroll=[None]; last_render=[None]
   def render():
    pending[0]=None
    if token!=self.token or not c.winfo_exists():return
@@ -2841,8 +2868,8 @@ class App:
    if self.view=='Discover':self.home_exposure(vs[max(0,int(c.canvasy(0)//rh)):min(len(vs),math.ceil((c.canvasy(0)+h)/rh))])
    for i in range(max(0,int(c.canvasy(0)//rh)-1),min(len(vs),int((c.canvasy(0)+h)//rh)+2)):
     v=vs[i]; y=i*rh+3; tag='list'+str(i)
-    if c.metal_enabled:c.glass_panel(2,y,w-6,76,tag)
-    c.create_rectangle(2,y,w-4,y+76,fill='' if c.metal_enabled else PANEL,outline=EDGE,tags=tag)
+    if c.metal_enabled:c.glass_panel(2,y,w-6,rh-6,tag)
+    c.create_rectangle(2,y,w-4,y+rh-6,fill='' if c.metal_enabled else PANEL,outline=EDGE,tags=tag)
     try:
      path=CACHE/(v['youtube_id']+'.jpg'); key=(str(path),path.stat().st_mtime_ns,112,'list'); photo=self.cached_photo(self.thumb_cache,key,lambda:thumbnail_gloss(ImageOps.pad(Image.open(path).convert('RGB'),(112,63),color='#19191f'),4,self.d['settings'].get('thumbnail_gloss',True)),384); photos[i]=photo; c.create_image(10,y+6,image=photo,anchor='nw',tags=tag)
     except Exception:pass
@@ -2851,6 +2878,8 @@ class App:
     c.create_text(138,y+10,text=v['title'],width=max(80,w-320),anchor='nw',fill=FG,font=('Segoe UI',11,'bold'),tags=tag)
     creator=self.creator_for(v)
     if creator:c.create_text(138,y+60,text=creator['name'],anchor='sw',fill=MUTED,font=('Segoe UI',10),tags=tag)
+    if creator_dates:
+     c.create_text(138,y+66,text='  ·  '.join(creator_video_dates(v)),anchor='nw',fill=MUTED,font=('Segoe UI',10),tags=tag)
     r=rating(v); label='S+' if r==5.5 else f'{r:.2f}'.rstrip('0').rstrip('.') if r else 'Unrated'
     c.create_text(w-18,y+38,text=label,anchor='e',fill=RED if r>5 else GOLD if r else MUTED,font=('Segoe UI',11),tags=tag)
     if r:
@@ -2965,7 +2994,7 @@ class App:
    cw=max(1,c.winfo_width()); ch=max(1,c.winfo_height())
    cols=max(2,min(8,int(st.get('home_columns',4)))) if home else (4 if self.view.startswith('Creator: ') else max(1,int(st['cols'])))
    cols=min(cols,max(1,cw//(200 if self.compact_display else 160)))
-   total=(len(vs)+cols-1)//cols; cell=max(1,cw//cols); width=max(40,cell-22); overhead=title_font.metrics("linespace")*2+note_font.metrics("linespace")*3+94; ih=int(width*9/16); rh=ih+overhead
+   total=(len(vs)+cols-1)//cols; cell=max(1,cw//cols); width=max(40,cell-22); overhead=title_font.metrics("linespace")*2+note_font.metrics("linespace")*3+94+(2*note_font.metrics("linespace")+4 if self.view.startswith("Creator: ") else 0); ih=int(width*9/16); rh=ih+overhead
    thumb_width=width
    if home and cols==4 and not self.compact_display and ch>=440:
     # Fit two complete rows; preserve full card width and 16:9 thumbnails.
@@ -3021,7 +3050,11 @@ class App:
       c.tag_bind(ct,'<Enter>',lambda e,n=creator_name:(c.itemconfigure(n,fill=LINK),c.configure(cursor='hand2')))
       c.tag_bind(ct,'<Leave>',lambda e,n=creator_name:(c.itemconfigure(n,fill=MUTED),c.configure(cursor='')))
       c.tag_bind(ct,'<Button-1>',lambda e,creator=creator:self.show('Creator: '+creator['id']))
-     r=rating(v); sy=cy+32; card['starbg']='#%02x%02x%02x'%skin_surface(width+14,rh-8,TOP,PANEL,10).getpixel((15,min(rh-9,sy-y+15)))[:3]; size=min(16,max(8,(width-32)//5))
+     sy=cy+32
+     if self.view.startswith('Creator: '):
+      for line in creator_video_dates(v):
+       c.create_text(x,sy,text=line,anchor='nw',fill=MUTED,font=note_font,tags=tags); sy+=note_font.metrics('linespace')+2
+     r=rating(v); card['starbg']='#%02x%02x%02x'%skin_surface(width+14,rh-8,TOP,PANEL,10).getpixel((15,min(rh-9,sy-y+15)))[:3]; size=min(16,max(8,(width-32)//5))
      if r:
       photo=stars(card,r,size); c.create_image(x,sy,image=photo,anchor='nw',tags=tags); c.create_text(x+photo.width()+4,sy,text='S+' if r==5.5 else f'{r:.2f}'.rstrip('0').rstrip('.'),anchor='nw',fill=RED if r>5 else GOLD,font=('Segoe UI',11),tags=tags)
      else:c.create_text(x,sy,text='Unrated',anchor='nw',fill=MUTED,font=('Segoe UI',11),tags=tags)
