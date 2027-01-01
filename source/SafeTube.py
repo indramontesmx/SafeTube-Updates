@@ -1042,11 +1042,11 @@ class App:
   self.display_mode=mode
   self.d['settings']['display_mode']=mode; self.save()
  def toggle_fullscreen(self,event=None):
-  if self.display_mode in ('Fullscreen','Borderless window'): self.apply_display(getattr(self,'previous_mode','Windowed'))
+  if self.display_mode in ('Fullscreen','Borderless window'): self.apply_display('Maximised')
   else: self.previous_mode=self.display_mode; self.apply_display('Fullscreen')
   return 'break'
  def exit_fullscreen(self,event=None):
-  if self.display_mode in ('Fullscreen','Borderless window'): self.apply_display('Windowed')
+  if self.display_mode in ('Fullscreen','Borderless window'): self.apply_display('Maximised')
   return 'break'
  def start_duration_backfill(self,manual=False):
   if getattr(self,'duration_busy',False):
