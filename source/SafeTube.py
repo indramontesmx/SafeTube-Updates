@@ -20,7 +20,7 @@ def alpha_brand(im):
   except OSError:font=ImageFont.load_default()
   d=ImageDraw.Draw(im); box=d.textbbox((0,0),'ALPHA',font=font); tw=box[2]-box[0]; th=box[3]-box[1]
   y=bounds[3]+2; canvas=Image.new('RGBA',(im.width,max(im.height,y+th+2))); canvas.alpha_composite(im)
-  ImageDraw.Draw(canvas).text((max(0,bounds[2]-tw),y-box[1]),'ALPHA',font=font,fill='#168bea')
+  ImageDraw.Draw(canvas).text((max(0,bounds[2]-tw),y-box[1]),'ALPHA',font=font,fill=GOLD if BG==SKINS['Christmas Classic'][0] else '#168bea')
   im=canvas
 
  return im
@@ -733,7 +733,7 @@ class App:
   for key in ('home_view','all_videos_view'):
    st.setdefault(key,st.get('library_view','Wall'))
    if '--safe-start' in sys.argv:st[key]='Wall'
-  self.skin='Obsidian'; self.d['settings']['skin']=self.skin; set_palette(self.skin); root.configure(bg=BG)
+  self.skin=self.d['settings'].get('skin','Obsidian'); self.skin=self.skin if self.skin in ('Obsidian','Christmas Classic') else 'Obsidian'; self.d['settings']['skin']=self.skin; set_palette(self.skin); root.configure(bg=BG)
   self.images=[]; self.thumb_cache=OrderedDict(); self.star_cache=OrderedDict(); self.active_canvas=None; self.token=0; self.view='Home'; self.query=''; self.search_mode='SafeTube Search'; self.search_drafts={}; self.discovery_sessions={}; self.quote_order=[]; self.quote_current=None; self.quote_phase="hold"; self.quote_since=time.monotonic(); self.quote_label=None; self.quote_opacity=1; self.quote_motto=True; self.quote_waiting_for_welcome=bool(self.d['settings']['welcome'] or self.d['settings'].get('startup_intro',True)); self.startup_pending=bool(self.d['settings'].get('startup_intro',True))
   self.account=AccountGate(root,DATA)
   if not self.account.gate():
@@ -1892,7 +1892,7 @@ class App:
   self.logo=ImageTk.PhotoImage(alpha_brand(im))
 
  def apply_skin(self,name):
-  if name!='Obsidian':return
+  if name not in ('Obsidian','Christmas Classic'):return
   self.skin=name; set_palette(name); self.d['settings']['skin']=name; self.save()
   self.root.configure(bg=BG)
   self.load_logo()
@@ -1914,7 +1914,7 @@ class App:
  def skins_page(self):
   self.label(self.main,'Choose a look for your library. Changes apply immediately and are saved.',11).pack(anchor='w',pady=(4,12))
   f=self.scroll(); f.grid_columnconfigure(0,weight=1); f.grid_columnconfigure(1,weight=1)
-  for i,(name,palette) in enumerate([('Obsidian',SKINS['Obsidian'])]):
+  for i,(name,palette) in enumerate([('Obsidian',SKINS['Obsidian']),('Christmas Classic',SKINS['Christmas Classic'])]):
    bg,panel,top,edge,accent=palette
    tile=tk.Frame(f,bg=panel,highlightbackground=accent if name==self.skin else edge,highlightthickness=1,padx=12,pady=10); tile.grid(row=i//2,column=i%2,sticky='nsew',padx=6,pady=6)
    preview=tk.Canvas(tile,width=260,height=115,bg=bg,highlightthickness=0); preview.pack(fill='x')
@@ -1926,7 +1926,7 @@ class App:
    preview.create_rectangle(100,10,210,21,fill=panel,outline=edge)
    for x in (59,125,191):
     im=ImageTk.PhotoImage(skin_surface(60,72,top,panel,5)); self.images.append(im); preview.create_image(x,32,image=im,anchor='nw'); preview.create_rectangle(x+4,37,x+56,76,fill=mix(panel,accent,.22),outline=''); preview.create_line(x+5,84,x+49,84,fill='#344b3a' if name=='Bliss' else '#eeeeef'); preview.create_line(x+5,94,x+33,94,fill=accent)
-   self.label(tile,'Classic' if name=='Obsidian' else name,15,bg=panel,fg='#344b3a' if name=='Bliss' else '#eeeeef').pack(anchor='w',pady=(8,2))
+   self.label(tile,'Classic' if name=='Obsidian' else 'Christmas Vintage' if name=='Christmas Classic' else name,15,bg=panel,fg='#344b3a' if name=='Bliss' else '#eeeeef').pack(anchor='w',pady=(8,2))
    button=self.btn(tile,'Applied' if name==self.skin else 'Apply skin',lambda n=name:self.apply_skin(n)); button.pack(anchor='e'); button.configure(state='disabled' if name==self.skin else 'normal',disabledforeground=MUTED)
  def discovery_creator_name(self,item):
   cid=item.get('channel_id',''); creator=self.creator_for({'channel':item.get('channel',''),'channel_url':'https://www.youtube.com/channel/'+cid if cid else ''})
