@@ -4074,18 +4074,18 @@ class App:
   self.label(panel,'SafeTube updates',24,bg=PANEL).pack(anchor='w',padx=24,pady=(22,8))
   self.label(panel,'Installed version: '+VERSION,12,bg=PANEL,fg=MUTED).pack(anchor='w',padx=24)
   self.update_label=self.label(panel,self.update_status,13,bg=PANEL,wraplength=650,justify='left'); self.update_label.pack(anchor='w',padx=24,pady=16)
-  self.update_bar=tk.Canvas(panel,height=10,bg=RECESS,highlightthickness=0); self.update_bar.pack(fill='x',padx=24,pady=(0,12))
+  self.update_bar=tk.Canvas(panel,width=360,height=8,bg=RECESS,highlightthickness=0); self.update_bar.pack(anchor='w',padx=24,pady=(0,12))
   self.update_bar.bind('<Configure>',lambda e:self.paint_update_progress())
   self.btn(panel,'Check for updates',lambda:self.check_updates(False)).pack(anchor='w',padx=24,pady=5)
   self.btn(panel,'Download, install and restart',self.install_update).pack(anchor='w',padx=24,pady=(5,22))
   self.update_preferences(self.main)
  def paint_update_progress(self):
   if self.view!='Updates' or not hasattr(self,'update_bar') or not self.update_bar.winfo_exists():return
-  c=self.update_bar; c.delete('all'); w=c.winfo_width(); h=10
+  c=self.update_bar; c.delete('all'); w=c.winfo_width(); h=8
   progress=getattr(self,'update_progress',None)
   if self.update_busy and progress is None:
-   x=(time.monotonic()*120)%(w+80)-80; c.create_rectangle(max(0,x),0,min(w,x+80),h,fill=BLUE,outline='')
-  elif progress is not None:c.create_rectangle(0,0,w*progress,h,fill=BLUE,outline='')
+   x=(time.monotonic()*120)%(w+60)-60; c.create_rectangle(max(0,x),0,min(w,x+60),h,fill='#168de2',outline='')
+  elif progress is not None:c.create_rectangle(0,0,w*progress,h,fill='#168de2',outline='')
  def update_message(self,msg):
   self.update_status=msg
   if self.view=='Updates' and hasattr(self,'update_label') and self.update_label.winfo_exists(): self.update_label.configure(text=msg)
