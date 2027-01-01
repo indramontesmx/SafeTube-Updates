@@ -2681,6 +2681,7 @@ class App:
     unknown=[v for v in vs if creator_date_key(v,field) is None]
     vs=sorted(known,key=lambda v:creator_date_key(v,field),reverse='newest' in order)+unknown
    self.virtual_grid(vs,settings,toolbar=controls)
+   self.backfill_upload_dates(vs,c['id'])
  def edit_creator(self,c):
   name=simpledialog.askstring('Edit creator','Creator name:',initialvalue=c['name'],parent=self.root)
   if name and name.strip():
@@ -3430,9 +3431,41 @@ class App:
    v['description']=desc; v['description_complete']=True; self.save()
    if token==self.token:self.video(v)
   threading.Thread(target=work,daemon=True).start(); self.root.after(150,poll)
+ def backfill_upload_dates(self,vs,creator_id):
+  key=read_api_key()
+  if not key:return
+  if not hasattr(self,'upload_attempts'):self.upload_attempts={}
+  now_mono=time.monotonic()
+  ids=list(dict.fromkeys(v['youtube_id'] for v in vs if creator_date_key(v,'upload_date') is None and now_mono-self.upload_attempts.get(v['youtube_id'],-10000)>300))
+  if not ids:return
+  for ident in ids:self.upload_attempts[ident]=now_mono
+  results=queue.Queue(); token=self.token
+  def work():
+   found={}
+   try:
+    for i in range(0,len(ids),50):
+     items=youtube_api(key,'videos',part='snippet',id=','.join(ids[i:i+50])).get('items',[])
+     for item in items:
+      published=item.get('snippet',{}).get('publishedAt')
+      if published:found[item['id']]=published
+   except Exception:
+    if DIAG:DIAG.record('Upload date refresh failed')
+   finally:results.put(found)
+  def poll():
+   try:found=results.get_nowait()
+   except queue.Empty:self.root.after(250,poll); return
+   changed=False
+   for v in self.d['videos']:
+    published=found.get(v.get('youtube_id'))
+    if published and creator_date_key(v,'upload_date') is None:
+     v['upload_date']=published; changed=True
+   if changed:
+    self.save()
+    if self.token==token and self.view=='Creator: '+creator_id and not self.creator_online.get(creator_id,False):self.show(self.view)
+  threading.Thread(target=work,daemon=True).start(); self.root.after(250,poll)
  def ensure_video_stats(self,v):
   key=read_api_key()
-  if not key or (v.get('view_count') is not None and v.get('upload_date')):return
+  if not key or (v.get('view_count') is not None and creator_date_key(v,'upload_date') is not None):return
   pending=getattr(self,'stats_pending',set()); self.stats_pending=pending
   ident=v['id']
   if ident in pending:return
