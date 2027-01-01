@@ -17,6 +17,7 @@ UninstallDisplayIcon={app}\SafeTube.exe
 WizardStyle=modern
 DisableWelcomePage=no
 CloseApplications=yes
+RestartApplications=no
 [Tasks]
 Name: desktopicon; Description: "Create a desktop shortcut"; Flags: unchecked
 [Files]
@@ -26,7 +27,7 @@ Name: "{autoprograms}\SafeTube"; Filename: "{app}\SafeTube.exe"
 Name: "{autodesktop}\SafeTube"; Filename: "{app}\SafeTube.exe"; Tasks: desktopicon
 [Run]
 Filename: "{app}\SafeTube.exe"; WorkingDir: "{app}"; Description: "Launch SafeTube"; Flags: nowait postinstall skipifsilent; Check: NotUpdate
-Filename: "{app}\SafeTube.exe"; WorkingDir: "{app}"; Flags: nowait skipifnotsilent; Check: IsUpdate
+Filename: "{app}\SafeTube.exe"; WorkingDir: "{app}"; Flags: nowait skipifnotsilent runasoriginaluser; Check: IsUpdate
 
 [Code]
 function IsUpdate: Boolean;
