@@ -39,10 +39,11 @@ class ExitDiagnostics:
    if self.path.exists():
     prior=self.path.read_text(encoding='utf8',errors='replace')
     native=self.fault_path.read_text(encoding='utf8',errors='replace') if self.fault_path.exists() else ''
-    status='Normal shutdown' if prior.rstrip().endswith('SESSION CLOSED NORMALLY') else 'Unexpected or unconfirmed shutdown'
+    status='Normal shutdown' if prior.rstrip().endswith('SESSION CLOSED NORMALLY') and not native.strip() else 'Unexpected or unconfirmed shutdown'
     self.previous=status+'\n'+prior+ ('\nNative fault output:\n'+native if native else '')
     if status.startswith('Unexpected') and not native:self.previous+='\nIf no exception is recorded, the exact cause is unknown (for example forced termination or power loss).'
     (DATA/'last-exit-report.txt').write_text(self.previous,encoding='utf8')
+    if status=='Normal shutdown':self.previous=''
    self.path.write_text('',encoding='utf8')
    self.native=self.fault_path.open('w',encoding='utf8'); faulthandler.enable(file=self.native,all_threads=True)
   except Exception:pass
