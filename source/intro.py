@@ -22,6 +22,18 @@ class Intro:
    box=font.getbbox(message); mw,mh=box[2]-box[0]+4,box[3]-box[1]+4
    self.motto_mask=Image.new('L',(mw,mh)); ImageDraw.Draw(self.motto_mask).text((2-box[0],2-box[1]),message,font=font,fill=255)
    self.motto_item=self.c.create_image(self.width/2,self.height/2,state='hidden')
+  if self.christmas:
+   with Image.open(logo_path.parent/'christmas-vintage-logo.png') as art:
+    art=art.convert('RGB')
+    scale=min(self.width*.83/art.width,self.height*.62/art.height)
+    self.christmas_art=art.resize((max(1,round(art.width*scale)),max(1,round(art.height*scale))),Image.Resampling.LANCZOS)
+    strip=art.crop((0,0,150,art.height))
+    background=Image.new('RGB',(self.width,self.height))
+    for x in range(0,self.width,strip.width):
+     for y in range(0,self.height,strip.height):background.paste(strip,(x,y))
+    self.christmas_bg=ImageTk.PhotoImage(background,master=self.w)
+    self.c.create_image(0,0,anchor='nw',image=self.christmas_bg)
+   self.christmas_dark=Image.new('RGB',self.christmas_art.size,(3,15,8))
   self.frame_dir=logo_path.parent/'intro_frames'; self.photo=None; self.last_logo=-1; self.last_text=None
   if self.texture is not None:
    # Derive the logo silhouette from the fully illuminated frame, excluding its soft glow.
@@ -68,12 +80,16 @@ class Intro:
   if t>=8: self.finish(); return
   self.animate_skip()
   if self.christmas:
-   i=min(119,int(t*15))
-   if i!=self.last_logo:
-    with Image.open(self.frame_dir/'christmas'/f'{i:03}.jpg') as im:
-     scale=min(self.width/im.width,self.height/im.height)
-     self.photo=ImageTk.PhotoImage(im.resize((max(1,round(im.width*scale)),max(1,round(im.height*scale))),Image.Resampling.BILINEAR),master=self.w)
-    self.c.itemconfigure(self.mark,image=self.photo,state='normal'); self.c.itemconfigure(self.text,state='hidden'); self.c.tag_raise(self.mark); self.c.tag_raise(self.skip); self.last_logo=i
+   clamp=lambda x:max(0,min(1,x))
+   smooth=lambda x:clamp(x)**2*(3-2*clamp(x))
+   level=round(48*smooth((t-2.6)/1.6)*smooth((8-t)/.65))
+   if level!=self.last_logo:
+    self.photo=ImageTk.PhotoImage(Image.blend(self.christmas_dark,self.christmas_art,level/48),master=self.w)
+    self.c.itemconfigure(self.mark,image=self.photo,state='normal' if level else 'hidden')
+    self.last_logo=level
+   motto=smooth((t-.2)/.8)*smooth((2.8-t)/.6)
+   self.c.itemconfigure(self.text,state='normal' if t<2.8 else 'hidden',fill='#%02x%02x%02x'%tuple(round(a+(b-a)*motto) for a,b in zip((3,15,8),(238,210,151))))
+   self.c.tag_raise(self.skip)
    self.job=self.w.after(33,self.safe_tick); return
   clamp=lambda x:max(0,min(1,x))
   smooth=lambda x:clamp(x)**2*(3-2*clamp(x))
