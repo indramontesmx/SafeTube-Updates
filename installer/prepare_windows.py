@@ -45,7 +45,10 @@ replace("  m,data=value; target=BASE/'SafeTube.py';", """  if getattr(sys,'froze
    try:
     self.save()
     folder=Path(tempfile.mkdtemp(prefix='SafeTube-update-')); installer=folder/'SafeTube-Setup.exe'; installer.write_bytes(data)
-    subprocess.Popen([str(installer),'/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CLOSEAPPLICATIONS','/DIR='+str(Path(sys.executable).parent),'/UPDATE'],cwd=str(folder))
+    env=os.environ.copy(); env['PYINSTALLER_RESET_ENVIRONMENT']='1'
+    for key in list(env):
+     if key.startswith('_PYI_') or key=='_MEIPASS2':env.pop(key,None)
+    subprocess.Popen([str(installer),'/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CLOSEAPPLICATIONS','/DIR='+str(Path(sys.executable).parent),'/UPDATE','/LOG='+str(folder/'install.log')],cwd=str(folder),env=env)
    except Exception as e:self.update_message('Installation failed: '+str(e)); return
    self.close(); return
   m,data=value; target=BASE/'SafeTube.py';""")
