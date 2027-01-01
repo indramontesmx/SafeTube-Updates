@@ -3544,7 +3544,11 @@ class App:
    if stats:textline(stats,11,MUTED)
    if preview is None:
     if v.get('meh'):
-     textline('Meh',25,MUTED)
+     mf=tkfont.Font(root=c,family='Segoe UI',size=25); mx=x-(mf.measure('Meh')+38)//2; my=y+19
+     c.create_oval(mx,my-12,mx+24,my+12,outline=MUTED,width=2)
+     for ex in (mx+8,mx+16):c.create_oval(ex-1.5,my-5,ex+1.5,my-2,fill=MUTED,outline='')
+     c.create_line(mx+7,my+5,mx+17,my+5,fill=MUTED,width=2)
+     c.create_text(mx+38,my,text='Meh',font=mf,fill=MUTED,anchor='w'); y+=mf.metrics('linespace')+10
      textline('Mehlisted · Excluded from recommendations',11,MUTED)
     elif 0<rating(v)<=2.5:
      r=rating(v); label=f'{r:.2f}'.rstrip('0').rstrip('.')
