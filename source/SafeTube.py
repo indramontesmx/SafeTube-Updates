@@ -1607,6 +1607,7 @@ class App:
   if render_search and name=='Discover' and self.search_mode in self.discovery_sessions:
    self.discovery_search(self.discovery_sessions[self.search_mode]['query'],restore=True); return
   self.clear(); self.view=name; self.home_rotation_active=False
+  self.sync_update_notice_visibility()
   for n,b in self.nav_buttons.items(): b.configure(bg=SELECT if n==name else PANEL)
   if name in ('Library','Blacklist','Mehlist'):
    sort_key={'Blacklist':'blacklist_sort','Mehlist':'mehlist_sort'}.get(name,'all_videos_sort')
@@ -4034,6 +4035,11 @@ class App:
  def background_update_check(self):
   if not self.update_busy:self.check_updates(True)
   self.root.after(300000,self.background_update_check)
+ def sync_update_notice_visibility(self):
+  b=getattr(self,'update_notice',None)
+  if b is None or not b.winfo_exists():return
+  if self.view=='Updates':b.place_forget()
+  else:b.place(relx=.5,rely=1,y=-36,anchor='s'); b.lift()
  def dismiss_update_notice(self):
   b=getattr(self,'update_notice',None)
   if b is not None: b.destroy(); self.update_notice=None
@@ -4055,6 +4061,7 @@ class App:
   self.label(b,'SafeTube will automatically restart.',9,bg=PANEL,fg=MUTED).pack(pady=(8,0))
   def slide(i=0):
    if getattr(self,'update_notice',None) is not b:return
+   if self.view=='Updates':b.place_forget(); return
    b.place(relx=.5,rely=1,y=-36+max(0,100-i*12),anchor='s'); b.lift()
    if i<9:self.root.after(20,lambda:slide(i+1))
   slide()
@@ -4175,7 +4182,7 @@ class App:
   self.update_popup_label=self.label(b,'Downloading update…',11,bg=PANEL,wraplength=420,justify='center'); self.update_popup_label.pack(pady=8)
   self.update_popup_bar=tk.Canvas(b,width=360,height=8,bg=RECESS,highlightthickness=0); self.update_popup_bar.pack(pady=4)
   self.label(b,'SafeTube will restart automatically.',9,bg=PANEL,fg=MUTED).pack(pady=(8,0))
-  b.place(relx=.5,rely=1,y=-36,anchor='s'); b.lift()
+  self.sync_update_notice_visibility()
   self.update_message('Downloading update… SafeTube will restart automatically.')
   def work():
    try:
