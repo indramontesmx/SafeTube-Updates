@@ -32,7 +32,8 @@ class Intro:
   self.w.update_idletasks(); self.width=self.w.winfo_screenwidth(); self.height=self.w.winfo_screenheight()
   self.width=max(1,self.width); self.height=max(1,self.height)
   self.texture=texture(self.width,self.height) if texture else None
-  if self.texture is not None:
+  if self.texture is not None or self.christmas:
+   if self.texture is None:self.texture=evergreen_texture(self.width,self.height)
    self.background_photo=ImageTk.PhotoImage(self.texture,master=self.w)
    self.c.create_image(0,0,anchor='nw',image=self.background_photo)
    self.motto_font_size=max(15,min(32,self.width//48))
@@ -45,7 +46,13 @@ class Intro:
   if self.christmas:
    with Image.open(logo_path.parent/'christmas-vintage-logo.png') as art:
     art=christmas_logo(art)
-    scale=min(self.width*.83/art.width,self.height*.62/art.height)
+    bounds=art.getchannel('A').point(lambda a:255 if a>96 else 0).getbbox()
+    if bounds:art=art.crop(bounds)
+    with Image.open(logo_path.parent/'intro_frames'/'48.png') as classic:
+     cr,cg,cb=classic.convert('RGB').split()
+     classic_bounds=ImageChops.lighter(ImageChops.lighter(cr,cg),cb).point(lambda v:255 if v>125 else 0).getbbox()
+     target_width=classic_bounds[2]-classic_bounds[0] if classic_bounds else self.width*.30
+    scale=min(target_width/art.width,self.width*.90/art.width,self.height*.65/art.height)
     self.christmas_art=art.resize((max(1,round(art.width*scale)),max(1,round(art.height*scale))),Image.Resampling.LANCZOS)
     background=evergreen_texture(self.width,self.height)
     self.christmas_bg=ImageTk.PhotoImage(background,master=self.w)
@@ -108,7 +115,14 @@ class Intro:
     self.c.itemconfigure(self.mark,image=self.photo,state='normal' if level else 'hidden')
     self.last_logo=level
    motto=smooth((t-.2)/.8)*smooth((2.8-t)/.6)
-   self.c.itemconfigure(self.text,state='normal' if t<2.8 else 'hidden',fill='#%02x%02x%02x'%tuple(round(a+(b-a)*motto) for a,b in zip((3,15,8),(238,210,151))))
+   self.c.itemconfigure(self.text,state='hidden')
+   level_text=round(motto*255)
+   if level_text!=self.last_text:
+    if level_text:
+     im=Image.new('RGBA',self.motto_mask.size,(216,196,154,0)); im.putalpha(self.motto_mask.point(lambda a:a*level_text//255))
+     self.motto_photo=ImageTk.PhotoImage(im,master=self.w); self.c.itemconfigure(self.motto_item,image=self.motto_photo,state='normal'); self.c.tag_raise(self.motto_item)
+    else:self.c.itemconfigure(self.motto_item,state='hidden')
+    self.last_text=level_text
    self.c.tag_raise(self.skip)
    self.job=self.w.after(33,self.safe_tick); return
   clamp=lambda x:max(0,min(1,x))
