@@ -2508,9 +2508,12 @@ class App:
     messagebox.showerror('Video Shelf','Use a valid visibility and a name up to 80 characters.'); return
    change(lambda t:accounts.edit_shelf(t,shelf['id'],title.strip(),visibility) if shelf else accounts.create_shelf(t,owner,title.strip(),visibility))
   if editable:self.btn(bar,'+',settings).pack(side='right')
+  page_token=self.token
   try: shelves=run(lambda t:accounts.get_shelves(t,owner))
   except Exception as exc:
-   self.label(parent,str(exc),11,fg=MUTED).pack(); return
+   if self.token==page_token and parent.winfo_exists():self.label(parent,str(exc),11,fg=MUTED).pack()
+   return
+  if self.token!=page_token or not parent.winfo_exists():return
   if not shelves:self.label(parent,'No visible shelves yet.',11,fg=MUTED).pack(pady=6)
   def manage(shelf):
    win=tk.Toplevel(self.root); win.title('Manage '+shelf['title']); win.geometry('680x520'); win.configure(bg=BG)
@@ -2624,7 +2627,12 @@ class App:
   self.btn(toolbar,'‹  Back to Home',lambda:self.show('Home')).pack(side='left')
   self.btn(toolbar,'Edit profile',self.account.edit).pack(side='right')
   p=self.account.profile
-  self.profile_banner(self.main,p,self.account.avatar(),self.account.banner(),self.account.online)
+  token=self.token
+  avatar=self.account.avatar()
+  if self.token!=token or self.view!='My Profile':return
+  raw=self.account.banner()
+  if self.token!=token or self.view!='My Profile':return
+  self.profile_banner(self.main,p,avatar,raw,self.account.online)
   self.video_shelves(self.scroll(),p['id'],True,lambda:self.show('My Profile'))
  def creator_page(self,c,preview=None):
   toolbar=TextureFrame(self.main,bg=BG); toolbar.pack(fill='x')
