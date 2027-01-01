@@ -9,7 +9,19 @@ def evergreen_texture(w,h,bg='#071a10'):
  path=Path(__file__).resolve().parent/'christmas-vintage-texture.png'
  with Image.open(path) as source:
   im=ImageOps.fit(source.convert('RGB'),(w,h),method=Image.Resampling.LANCZOS)
- return Image.blend(im,Image.new('RGB',(w,h),bg),.18 if bg=='#071a10' else .72)
+ return Image.blend(im,Image.new('RGB',(w,h),bg),.18 if bg=='#071a10' else .22)
+
+def christmas_logo(im):
+ # Extract the warm metallic artwork from the original dark green backdrop.
+ im=im.convert('RGBA')
+ pixels=[]
+ for r,g,b,a in im.getdata():
+  strength=max(r-g*.92,r-b*.95)
+  opacity=max(0,min(1,(strength-12)/32))
+  if g>r*1.12 and g<65:opacity=0
+  pixels.append((r,g,b,round(a*opacity)))
+ im.putdata(pixels)
+ return im
 
 class Intro:
  def __init__(self, root, logo_path, done, skin=None, texture=None):
@@ -32,7 +44,7 @@ class Intro:
    self.motto_item=self.c.create_image(self.width/2,self.height/2,state='hidden')
   if self.christmas:
    with Image.open(logo_path.parent/'christmas-vintage-logo.png') as art:
-    art=art.convert('RGB')
+    art=christmas_logo(art)
     scale=min(self.width*.83/art.width,self.height*.62/art.height)
     self.christmas_art=art.resize((max(1,round(art.width*scale)),max(1,round(art.height*scale))),Image.Resampling.LANCZOS)
     background=evergreen_texture(self.width,self.height)
@@ -41,11 +53,7 @@ class Intro:
    aw,ah=self.christmas_art.size
    x,y=round((self.width-aw)/2),round((self.height-ah)/2)
    self.christmas_dark=background.crop((x,y,x+aw,y+ah))
-   mask=Image.new('L',(aw,ah),0)
-   feather=max(2,round(min(aw,ah)*.045))
-   ImageDraw.Draw(mask).rectangle((feather,feather,aw-feather,ah-feather),fill=255)
-   mask=mask.filter(ImageFilter.GaussianBlur(feather*.45))
-   self.christmas_art=Image.composite(self.christmas_art,self.christmas_dark,mask)
+   self.christmas_art=Image.alpha_composite(self.christmas_dark.convert('RGBA'),self.christmas_art).convert('RGB')
   self.frame_dir=logo_path.parent/'intro_frames'; self.photo=None; self.last_logo=-1; self.last_text=None
   if self.texture is not None:
    # Derive the logo silhouette from the fully illuminated frame, excluding its soft glow.
