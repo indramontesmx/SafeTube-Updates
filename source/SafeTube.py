@@ -4071,7 +4071,7 @@ class App:
   buttons=tk.Frame(w,bg=PANEL); buttons.pack(pady=(5,24)); self.btn(buttons,'Yes, please',lambda:choose(True)).pack(side='left',padx=8); self.btn(buttons,'No, thanks',lambda:choose(False)).pack(side='left',padx=8)
   w.protocol('WM_DELETE_WINDOW',lambda:w.destroy()); w.update_idletasks(); w.geometry('+%d+%d'%(max(0,self.root.winfo_rootx()+(self.root.winfo_width()-w.winfo_width())//2),max(0,self.root.winfo_rooty()+(self.root.winfo_height()-w.winfo_height())//2))); w.grab_set(); w.focus_set()
  def updates_page(self):
-  panel=tk.Frame(self.main,bg=PANEL,highlightthickness=1,highlightbackground=EDGE,padx=24,pady=12); panel.pack(anchor='n',pady=18)
+  panel=tk.Frame(self.main,bg=PANEL,highlightthickness=1,highlightbackground=EDGE,padx=24,pady=12); panel.pack(anchor='nw',pady=18)
   self.label(panel,'SafeTube updates',16,bg=PANEL).pack()
   self.label(panel,'Installed version: '+VERSION,10,bg=PANEL,fg=MUTED).pack(pady=(6,0))
   self.update_label=self.label(panel,self.update_status,11,bg=PANEL,wraplength=360,justify='center'); self.update_label.pack(pady=8)
