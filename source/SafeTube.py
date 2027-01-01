@@ -31,6 +31,34 @@ BASE=Path(__file__).resolve().parent
 DATA=Path(os.getenv('LOCALAPPDATA',str(Path.home())))/'SafeTube'; DATA.mkdir(exist_ok=True)
 CACHE=DATA/'thumbnails'; CACHE.mkdir(exist_ok=True)
 FILE=DATA/'library.json'
+import platform, faulthandler
+class ExitDiagnostics:
+ def __init__(self):
+  self.path=DATA/'exit-session.log'; self.fault_path=DATA/'exit-native.log'; self.lock=threading.RLock(); self.previous=''; self.closed=False
+  try:
+   if self.path.exists():
+    prior=self.path.read_text(encoding='utf8',errors='replace')
+    native=self.fault_path.read_text(encoding='utf8',errors='replace') if self.fault_path.exists() else ''
+    status='Normal shutdown' if prior.rstrip().endswith('SESSION CLOSED NORMALLY') else 'Unexpected or unconfirmed shutdown'
+    self.previous=status+'\n'+prior+ ('\nNative fault output:\n'+native if native else '')
+    if status.startswith('Unexpected') and not native:self.previous+='\nIf no exception is recorded, the exact cause is unknown (for example forced termination or power loss).'
+    (DATA/'last-exit-report.txt').write_text(self.previous,encoding='utf8')
+   self.path.write_text('',encoding='utf8')
+   self.native=self.fault_path.open('w',encoding='utf8'); faulthandler.enable(file=self.native,all_threads=True)
+  except Exception:pass
+  self.record('Session started | SafeTube '+VERSION+' | '+platform.platform()+' | Python '+platform.python_version())
+ def record(self,message):
+  try:
+   with self.lock:
+    if self.closed:return
+    with self.path.open('a',encoding='utf8') as f:f.write(datetime.datetime.now().astimezone().isoformat(timespec='seconds')+' '+message+'\n')
+  except Exception:pass
+ def error(self,kind,t,v,tb):
+  self.record(kind+'\n'+''.join(traceback.format_exception(t,v,tb)))
+ def finish(self):
+  with self.lock:
+   self.record('SESSION CLOSED NORMALLY'); self.closed=True
+DIAG=None
 BG='#141922'; PANEL='#242d39'; FG='#eeeeef'; BLUE='#168bea'; GOLD='#d6a052'; RED='#d38a98'
 SKINS={
  'Classic':('#131318','#202027','#202027','#34343d','#168bea'),
@@ -799,11 +827,32 @@ class App:
    self.root.update_idletasks()
    self.root.after_idle(lambda:self.root.attributes('-alpha',1.0))
   self.root.after_idle(reveal_ready)
+  if DIAG and DIAG.previous:self.root.after(700,self.exit_report)
+  def heartbeat():
+   if DIAG:DIAG.record('Heartbeat | page: '+str(getattr(self,'view','Home')).split(':')[0])
+   self.root.after(30000,heartbeat)
+  self.root.after(30000,heartbeat)
   self.music.startup()
   self.schedule_spotlight()
   self.update_busy=False; self.update_status="Ready to check for updates."; self.update_offer=None; self.update_queue=queue.Queue()
   self.root.after(200,self.update_poll); self.root.after(350,self.update_startup)
   self.root.after(5000,self.check_redemption)
+ def exit_report(self):
+  if not DIAG or not DIAG.previous:return
+  w=tk.Toplevel(self.root); w.title('SafeTube Exit Log'); w.configure(bg=BG); w.transient(self.root)
+  width=min(850,self.root.winfo_screenwidth()-60); height=min(600,self.root.winfo_screenheight()-100)
+  w.geometry(f'{width}x{height}+{max(0,(w.winfo_screenwidth()-width)//2)}+{max(0,(w.winfo_screenheight()-height)//2)}')
+  self.label(w,'Previous session exit log',20).pack(pady=(16,6))
+  self.label(w,DIAG.previous.splitlines()[0],12,fg=MUTED).pack(pady=(0,10))
+  body=tk.Frame(w,bg=BG); body.pack(fill='both',expand=True,padx=16)
+  sb=DarkScrollbar(body,orient='vertical'); sb.pack(side='right',fill='y')
+  report=tk.Text(body,wrap='word',bg=RECESS,fg=FG,insertbackground=FG,font=('Consolas',10),yscrollcommand=sb.set)
+  report.pack(fill='both',expand=True); sb.configure(command=report.yview); report.insert('1.0',DIAG.previous); report.configure(state='disabled')
+  actions=tk.Frame(w,bg=BG); actions.pack(fill='x',padx=16,pady=12)
+  def copy():
+   self.root.clipboard_clear(); self.root.clipboard_append(DIAG.previous); copied.configure(text='Copied')
+  copied=self.btn(actions,'Copy report',copy); copied.pack(side='left')
+  self.btn(actions,'Close',w.destroy).pack(side='right'); w.bind('<Escape>',lambda e:w.destroy()); w.lift()
  def dismiss_spotlight(self):
   if self.spotlight_hide_job is not None:
    self.root.after_cancel(self.spotlight_hide_job); self.spotlight_hide_job=None
@@ -978,6 +1027,7 @@ class App:
  def close(self):
   self.save()
   if hasattr(self,'music'): self.music.stop()
+  if DIAG:DIAG.finish()
   self.root.destroy()
  def label(self,p,t,size=11,**kw): return tk.Label(p,text=t,bg=kw.pop('bg',BG),fg=kw.pop('fg',FG),font=('Segoe UI',size),**kw)
  def rating_widget(self,p,r,size=16,bg=None):
@@ -990,7 +1040,10 @@ class App:
   else: frame.star.pack_forget(); frame.star.image=None
   frame.number.configure(text='S+' if r==5.5 else f'{r:.2f}'.rstrip('0').rstrip('.') if r else 'Unrated',fg=fg)
  def btn(self,p,t,f):
-  b=tk.Button(p,text=t,command=f,bg=PANEL,fg=FG,activebackground=ACTIVE,activeforeground=FG,relief='flat',padx=10,pady=6,cursor='hand2',highlightthickness=0)
+  def invoke():
+   if DIAG:DIAG.record('Button action: '+getattr(f,'__name__','callback'))
+   return f()
+  b=tk.Button(p,text=t,command=invoke,bg=PANEL,fg=FG,activebackground=ACTIVE,activeforeground=FG,relief='flat',padx=10,pady=6,cursor='hand2',highlightthickness=0)
   if 'Review' in t:
    b.journal_icon=nav_icon('Review',FG); b.configure(text='  Review',image=b.journal_icon,compound='left',font=('Segoe UI',11,'bold'),padx=16,pady=9,highlightthickness=1,highlightbackground=EDGE)
   b.bind('<Enter>',lambda e:b.configure(bg=HOVER))
@@ -1548,6 +1601,7 @@ class App:
    url='https://www.youtube.com/channel/'+item['id']; self.d.setdefault('creators',[]).append({'id':uid(),'name':item['title'],'url':url,'channel_id':item['id'],'aliases':[url],'avatar':avatar,'subscriber_count':item.get('subscriber_count')})
   self.save(); button.configure(text='✓ Added',state='disabled'); self.import_toast('Added successfully')
  def show(self,name='Home',render_search=True):
+  if DIAG:DIAG.record('Page: '+name.split(':')[0])
   self.expire_rentals()
   if render_search and name=='Discover' and self.search_mode in self.discovery_sessions:
    self.discovery_search(self.discovery_sessions[self.search_mode]['query'],restore=True); return
@@ -3403,6 +3457,7 @@ class App:
     if token==self.token:self.video(v)
   threading.Thread(target=work,daemon=True).start(); self.root.after(150,poll)
  def video(self,v,preview=None):
+  if DIAG:DIAG.record('Video page opened')
   if self.skin=='Azure Dream' and preview is None:
    self.azure_video(v); self.ensure_description(v); self.ensure_video_stats(v); return
   self.clear(); self.btn(self.main,'‹  Back',lambda:self.show(self.view)).pack(anchor='w')
@@ -4183,10 +4238,15 @@ class App:
     d=json.loads(Path(p).read_text(encoding='utf8')); assert d['schema_version']==1 and isinstance(d['videos'],list) and isinstance(d['settings'],dict); self.d=d; self.d['settings'].setdefault('quote_seconds',300); self.d['settings'].setdefault('quote_fade',2); self.quote_current=None; self.quote_order=[]; self.apply_sidebar_font(); self.restore_nav_order(); self.refresh_header_clock(); self.save(); self.show('Home')
    except Exception as e:messagebox.showerror('Restore',str(e))
 if __name__=='__main__':
+ DIAG=ExitDiagnostics()
+ sys.excepthook=lambda t,v,tb:DIAG.error('Unhandled exception',t,v,tb)
+ threading.excepthook=lambda a:DIAG.error('Background thread exception',a.exc_type,a.exc_value,a.exc_traceback)
  root=tk.Tk(); root.withdraw()
+ root.report_callback_exception=lambda t,v,tb:DIAG.error('Tkinter callback exception',t,v,tb)
  try:
   App(root); root.mainloop()
  except Exception:
+  DIAG.error('Fatal application exception',*sys.exc_info())
   detail=traceback.format_exc()
   try: (DATA/'startup-error.log').write_text(detail,encoding='utf8')
   except OSError: pass
