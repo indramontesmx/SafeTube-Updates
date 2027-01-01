@@ -3546,6 +3546,18 @@ class App:
     if v.get('meh'):
      textline('Meh',25,MUTED)
      textline('Mehlisted · Excluded from recommendations',11,MUTED)
+    elif 0<rating(v)<=2.5:
+     r=rating(v); label=f'{r:.2f}'.rstrip('0').rstrip('.')
+     font=tkfont.Font(root=c,family='Segoe UI',size=25); step=30; start=x-(5*step+font.measure(label)+4)//2
+     for i in range(5):
+      cx=start+i*step+14; cy=y+15
+      pts=[coord for j in range(10) for coord in (cx+math.cos(-math.pi/2+j*math.pi/5)*(13 if j%2==0 else 6),cy+math.sin(-math.pi/2+j*math.pi/5)*(13 if j%2==0 else 6))]
+      c.create_polygon(pts,fill='',outline='#777777' if i<r else '#414141',width=1.5)
+     c.create_text(start+5*step+4,y+15,text=label,font=font,fill='#777777',anchor='w'); y+=40
+     bf=tkfont.Font(root=c,family='Segoe UI',size=16); bx=x-(bf.measure('Blacklisted')+26)//2; by=y+12
+     c.create_oval(bx,by-9,bx+18,by+9,outline='#b63e43',width=2)
+     c.create_line(bx+3,by-6,bx+15,by+6,fill='#b63e43',width=2)
+     c.create_text(bx+26,by,text='Blacklisted',font=bf,fill='#b63e43',anchor='w'); y+=36
     else:stars(rating(v),28,BG)
     if 'rental_until' in v:
      textline(f'Rented · {self.rental_days(v)} days left',11,GOLD)
