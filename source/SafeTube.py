@@ -4070,14 +4070,15 @@ class App:
   buttons=tk.Frame(w,bg=PANEL); buttons.pack(pady=(5,24)); self.btn(buttons,'Yes, please',lambda:choose(True)).pack(side='left',padx=8); self.btn(buttons,'No, thanks',lambda:choose(False)).pack(side='left',padx=8)
   w.protocol('WM_DELETE_WINDOW',lambda:w.destroy()); w.update_idletasks(); w.geometry('+%d+%d'%(max(0,self.root.winfo_rootx()+(self.root.winfo_width()-w.winfo_width())//2),max(0,self.root.winfo_rooty()+(self.root.winfo_height()-w.winfo_height())//2))); w.grab_set(); w.focus_set()
  def updates_page(self):
-  panel=TextureFrame(self.main,bg=PANEL); panel.pack(fill='x',padx=12,pady=18)
-  self.label(panel,'SafeTube updates',24,bg=PANEL).pack(anchor='w',padx=24,pady=(22,8))
-  self.label(panel,'Installed version: '+VERSION,12,bg=PANEL,fg=MUTED).pack(anchor='w',padx=24)
-  self.update_label=self.label(panel,self.update_status,13,bg=PANEL,wraplength=650,justify='left'); self.update_label.pack(anchor='w',padx=24,pady=16)
-  self.update_bar=tk.Canvas(panel,width=360,height=8,bg=RECESS,highlightthickness=0); self.update_bar.pack(anchor='w',padx=24,pady=(0,12))
+  panel=tk.Frame(self.main,bg=PANEL,highlightthickness=1,highlightbackground=EDGE,padx=24,pady=12); panel.pack(anchor='n',pady=18)
+  self.label(panel,'SafeTube updates',16,bg=PANEL).pack()
+  self.label(panel,'Installed version: '+VERSION,10,bg=PANEL,fg=MUTED).pack(pady=(6,0))
+  self.update_label=self.label(panel,self.update_status,11,bg=PANEL,wraplength=360,justify='center'); self.update_label.pack(pady=8)
+  self.update_bar=tk.Canvas(panel,width=360,height=8,bg=RECESS,highlightthickness=0); self.update_bar.pack(pady=4)
   self.update_bar.bind('<Configure>',lambda e:self.paint_update_progress())
-  self.btn(panel,'Check for updates',lambda:self.check_updates(False)).pack(anchor='w',padx=24,pady=5)
-  self.btn(panel,'Download, install and restart',self.install_update).pack(anchor='w',padx=24,pady=(5,22))
+  actions=tk.Frame(panel,bg=PANEL); actions.pack(pady=(8,0))
+  self.btn(actions,'Check for updates',lambda:self.check_updates(False)).pack(side='left',padx=4)
+  self.btn(actions,'Download, install and restart',self.install_update).pack(side='left',padx=4)
   self.update_preferences(self.main)
  def paint_update_progress(self):
   if self.view!='Updates' or not hasattr(self,'update_bar') or not self.update_bar.winfo_exists():return
