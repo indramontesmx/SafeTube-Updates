@@ -6,7 +6,7 @@ import queue
 import accounts
 from account_storage import AccountStorage
 
-BG = "#141922"
+BG = "#181818"
 FG = "#eeeeef"
 BLUE = "#168bea"
 
@@ -56,16 +56,20 @@ class AccountGate:
         if not self.cached:
             return False
         self.profile = self.cached["profile"]
-        if not self.cached.get("online"):
-            return True
         try:
             session = self.run(self.root, lambda: accounts.refresh(self.cached["refresh_token"]))
+            status = self.run(self.root, lambda: accounts.alpha_status(session["access_token"]))
+            if not status.get("access_granted"):
+                self.profile = None
+                return False
             self.accept(session, self.run(self.root, lambda: accounts.profile(session["access_token"], self.profile["id"])) or self.profile)
         except accounts.AccountError as exc:
             if exc.status in (400, 401, 403):
                 self.profile = None
                 return False
             self.online = False
+            self.profile = None
+            return False
         return True
 
     def gate(self):
@@ -78,7 +82,7 @@ class AccountGate:
         win.title("SafeTube account")
         win.configure(bg=BG)
         win.resizable(False, False)
-        win.geometry("460x640")
+        win.geometry("540x850")
         win.update_idletasks()
         win.grab_set()
         result = [False]
@@ -88,7 +92,7 @@ class AccountGate:
             tk.Label(body, text=text, bg=BG, fg=FG, font=("Segoe UI", 11), wraplength=390, justify="left").pack(anchor="w", pady=(5,2))
         def field(text, secret=False, value=""):
             label(text)
-            e = tk.Entry(body, font=("Segoe UI", 12), show="*" if secret else "")
+            e = tk.Entry(body, font=("Segoe UI", 12), show="*" if secret else "", bg="#242424", fg=FG, insertbackground=FG, relief="flat", highlightthickness=1, highlightbackground="#444444", highlightcolor=BLUE)
             e.insert(0, value)
             e.pack(fill="x", ipady=4)
             return e
@@ -97,7 +101,17 @@ class AccountGate:
         def clear(title):
             for child in body.winfo_children():
                 child.destroy()
-            tk.Label(body, text="SafeTube", bg=BG, fg=BLUE, font=("Segoe UI", 26, "bold")).pack(pady=(0,8))
+            from pathlib import Path
+            from PIL import Image, ImageTk
+            try:
+                with Image.open(Path(__file__).resolve().parent / "logo.webp") as im:
+                    im = im.convert("RGBA")
+                    im.thumbnail((240, 85), Image.Resampling.LANCZOS)
+                    win.brand = ImageTk.PhotoImage(im)
+                tk.Label(body, image=win.brand, bg=BG).pack(anchor="w")
+            except Exception:
+                tk.Label(body, text="SafeTube", bg=BG, fg=BLUE, font=("Segoe UI", 28, "bold")).pack(anchor="w")
+            tk.Label(body, text="Closed ALPHA", bg=BG, fg=BLUE, font=("Segoe UI", 12, "bold")).pack(anchor="w", pady=(0,12))
             label(title)
         busy = [False]
         def action(fn):
@@ -114,7 +128,21 @@ class AccountGate:
             self.accept(session, profile)
             result[0] = True
             win.destroy()
-        def complete(session, defaults=("", "", "")):
+        def complete(session, defaults=("", "", ""), invitation=""):
+            token = session["access_token"]
+            status = self.run(win, lambda: accounts.alpha_status(token))
+            if not status.get("access_granted"):
+                if status.get("status") == "revoked":
+                    raise ValueError("Your Closed Alpha access has been revoked.")
+                if invitation:
+                    self.run(win, lambda: accounts.alpha_redeem(token, invitation))
+                    status = self.run(win, lambda: accounts.alpha_status(token))
+                if not status.get("access_granted"):
+                    clear("Activate your Closed Alpha access")
+                    key = field("Invitation key")
+                    button("Activate", lambda: action(lambda: complete(session, defaults, key.get())))
+                    button("Back to sign in", login_screen)
+                    return
             uid = session["user"]["id"]
             profile = self.run(win, lambda: accounts.profile(session["access_token"], uid))
             if profile:
@@ -136,13 +164,13 @@ class AccountGate:
             accounts.validate_identity(u,n,"Name")
             free = self.run(win,lambda: accounts.available(u,n))
             messagebox.showinfo("SafeTube ID","Available" if free else "Already taken",parent=win)
-        def verification(email, defaults):
+        def verification(email, defaults, invitation=""):
             clear("Enter the eight-digit code sent to your email.")
             code = field("Verification code")
             def verify():
                 value = code.get().strip()
                 session = self.run(win,lambda: accounts.verify(email,value))
-                complete(session,defaults)
+                complete(session,defaults,invitation)
             button("Verify email",lambda: action(verify))
             button("Resend code",lambda: action(lambda: self.run(win,lambda: accounts.resend_signup(email))))
             button("Back to sign in",login_screen)
@@ -153,16 +181,21 @@ class AccountGate:
             digits = field("Five-digit discriminator")
             email = field("Email")
             password = field("Password (at least 15 characters)",True)
+            confirm = field("Confirm password",True)
+            invitation = field("Closed Alpha invitation key")
             def signup():
                 d,u,n,e,p = display.get().strip(),username.get().strip().lower(),digits.get().strip(),email.get().strip(),password.get()
+                if p != confirm.get():
+                    raise ValueError("Passwords do not match.")
+                key = accounts.normalize_invitation(invitation.get())
                 accounts.validate_identity(u,n,d)
                 if not self.run(win,lambda: accounts.available(u,n)):
                     raise ValueError("This SafeTube ID is already taken.")
-                session = self.run(win,lambda: accounts.signup(e,p))
+                session = self.run(win,lambda: accounts.signup(e,p,key))
                 if session.get("access_token"):
-                    complete(session,(d,u,n))
+                    complete(session,(d,u,n),key)
                 else:
-                    verification(e,(d,u,n))
+                    verification(e,(d,u,n),key)
             button("Create account",lambda: action(signup))
             button("Check ID availability",lambda: action(lambda: check(username,digits)))
             button("Back to sign in",login_screen)
@@ -239,6 +272,8 @@ class AccountGate:
             else:
                 self.cached = self.storage.load()
                 session = self.run(self.root, lambda: accounts.refresh(self.cached["refresh_token"]))
+                if not self.run(self.root, lambda: accounts.alpha_status(session["access_token"])).get("access_granted"):
+                    raise ValueError("Closed Alpha activation required.")
                 self.accept(session, self.profile)
             self.update_button()
             if self.app.view in ("My Profile", "Friends"):
@@ -287,6 +322,9 @@ class AccountGate:
         if not self.online:
             raise ValueError("Go online to edit your profile.")
         session = self.run(self.root, lambda: accounts.refresh(self.cached["refresh_token"]))
+        if not self.run(self.root, lambda: accounts.alpha_status(session["access_token"])).get("access_granted"):
+            self.online = False
+            raise ValueError("Closed Alpha activation required.")
         self.accept(session, self.profile)
         return session["access_token"]
 
