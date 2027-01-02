@@ -26,9 +26,41 @@ jobs:
           Copy-Item christmas-vintage-texture.png source/christmas-vintage-texture.png
           Copy-Item christmas-vintage-background-reference.png source/christmas-vintage-background-reference.png
           python installer/build_icon.py
+          @'
+          from PIL import Image, ImageDraw, ImageFont
+          import math
+          from pathlib import Path
+          src=Path("source/SafeTube.py").read_text(encoding="utf-8")
+          exec(src[src.index("def metal_texture("):src.index("@lru_cache",src.index("def metal_texture("))])
+          logo=Image.open("source/logo.webp").convert("RGBA")
+          logo=logo.crop(logo.getbbox())
+          def font(name,size): return ImageFont.truetype("C:/Windows/Fonts/"+name+".ttf",size)
+          im=metal_texture(328,628)
+          logo.thumbnail((292,180),Image.Resampling.LANCZOS)
+          x=(328-logo.width)//2
+          y=190
+          im.paste(logo,(x,y),logo)
+          d=ImageDraw.Draw(im)
+          b=font("segoeuib",22)
+          i=font("segoeuili",22)
+          right=x+logo.width
+          yy=y+logo.height+8
+          d.text((right,yy),"ALPHA",font=b,fill="#168bea",anchor="rt")
+          d.text((right-d.textlength("ALPHA",font=b)-5,yy),"Closed",font=i,fill="#168bea",anchor="rt")
+          for n,line in enumerate(("Your library.","Your attention.","Your choice.")):
+              d.text((164,yy+60+n*29),line,font=font("segoeui",19),fill="#d5d8df",anchor="mt")
+          im.save("installer/wizard-brand.bmp")
+          icon=Image.open("installer/SafeTube.ico").convert("RGBA")
+          icon.thumbnail((100,100),Image.Resampling.LANCZOS)
+          small=metal_texture(110,110)
+          small.paste(icon,((110-icon.width)//2,(110-icon.height)//2),icon)
+          small.save("installer/wizard-icon.bmp")
+          '@ | Set-Content installer/brand_wizard.py -Encoding utf8
+          python installer/brand_wizard.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m py_compile source/SafeTube.py source/music.py source/intro.py source/accounts.py source/account_storage.py source/account_ui.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python installer/prepare_windows.py 0.8.4
+          python installer/prepare_windows.py 0.8.5
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Copy-Item installer/SafeTube.ico source/SafeTube.ico
           python -m py_compile source/SafeTube.py
@@ -48,11 +80,11 @@ jobs:
         run: |
           choco install innosetup --yes --no-progress
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DBuildVersion=0.8.4 installer/SafeTube.iss
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DBuildVersion=0.8.5 installer/SafeTube.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         with:
-          name: SafeTube-Windows-x64-0.8.4
+          name: SafeTube-Windows-x64-0.8.5
           path: installer/output/*.exe
           if-no-files-found: error
       - name: Publish development preview
@@ -60,5 +92,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create windows-v0.8.4 installer/output/SafeTube-Setup-0.8.4-x64.exe --target "${{ github.sha }}" --title "SafeTube 0.8.4 Closed Alpha development preview" --notes "Manual test installer. Dark mode founder dashboard and refined Closed Alpha typography. Not a final release; no automatic update manifest." --prerelease --latest=false
+          gh release create windows-v0.8.5 installer/output/SafeTube-Setup-0.8.5-x64.exe --target "${{ github.sha }}" --title "SafeTube 0.8.5 Closed Alpha development preview" --notes "Manual test installer. Branded dark installer with Classic metal artwork and motto. Not a final release; no automatic update manifest." --prerelease --latest=false
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
