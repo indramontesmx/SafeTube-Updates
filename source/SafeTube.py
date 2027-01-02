@@ -21,9 +21,13 @@ def alpha_brand(im):
  if bounds:
   try:font=ImageFont.truetype('segoeuib.ttf',max(9,round(im.width*.06)))
   except OSError:font=ImageFont.load_default()
-  d=ImageDraw.Draw(im); box=d.textbbox((0,0),'Closed ALPHA',font=font); tw=box[2]-box[0]; th=box[3]-box[1]
+  try: light=ImageFont.truetype('segoeuili.ttf',max(9,round(im.width*.06)))
+  except OSError: light=ImageFont.truetype('segoeuii.ttf',max(9,round(im.width*.06)))
+  d=ImageDraw.Draw(im); box=d.textbbox((0,0),'ALPHA',font=font); tw=d.textlength('ALPHA',font=font); cw=d.textlength('Closed ',font=light); th=max(box[3]-box[1],light.getbbox('Closed')[3]-light.getbbox('Closed')[1])
   y=bounds[3]+2; canvas=Image.new('RGBA',(im.width,max(im.height,y+th+2))); canvas.alpha_composite(im)
-  ImageDraw.Draw(canvas).text((max(0,bounds[2]-tw),y-box[1]),'Closed ALPHA',font=font,fill=GOLD if BG==SKINS['Christmas Classic'][0] else '#168bea')
+  draw=ImageDraw.Draw(canvas); x=bounds[2]-tw
+  draw.text((x,y-box[1]),'ALPHA',font=font,fill='#168bea')
+  draw.text((x-cw,y-light.getbbox('Closed')[1]),'Closed ',font=light,fill='#168bea')
   im=canvas
 
  return im
