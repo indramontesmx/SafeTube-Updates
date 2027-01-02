@@ -14,7 +14,12 @@ OutputDir=output
 OutputBaseFilename=SafeTube-Setup-{#BuildVersion}-x64
 SetupIconFile=SafeTube.ico
 UninstallDisplayIcon={app}\SafeTube.exe
-WizardStyle=modern
+WizardStyle=modern dark
+WizardImageFile=wizard-brand.bmp
+WizardSmallImageFile=wizard-icon.bmp
+WizardImageStretch=yes
+WizardSizePercent=120
+WizardBackColor=$181818
 DisableWelcomePage=no
 CloseApplications=yes
 RestartApplications=no
@@ -30,6 +35,13 @@ Filename: "{app}\SafeTube.exe"; WorkingDir: "{app}"; Description: "Launch SafeTu
 Filename: "{app}\SafeTube.exe"; WorkingDir: "{app}"; Flags: nowait skipifnotsilent runasoriginaluser; Check: IsUpdate
 
 [Code]
+procedure InitializeWizard;
+begin
+  WizardForm.Caption := 'SafeTube Closed Alpha Setup';
+  WizardForm.WelcomeLabel1.Caption := 'Welcome to SafeTube Closed Alpha';
+  WizardForm.WelcomeLabel2.Caption := 'Your library. Your attention. Your choice.' + #13#10#13#10 + 'Thank you for being part of our Closed Alpha. This wizard will guide you through installation.';
+end;
+
 function IsUpdate: Boolean;
 var I: Integer;
 begin
