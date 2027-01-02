@@ -34,7 +34,11 @@ jobs:
           exec(src[src.index("def metal_texture("):src.index("@lru_cache",src.index("def metal_texture("))])
           logo=Image.open("source/logo.webp").convert("RGBA")
           logo=logo.crop(logo.getbbox())
-          def font(name,size): return ImageFont.truetype("C:/Windows/Fonts/"+name+".ttf",size)
+          def font(name,size):
+              for candidate in (name,"segoeuii" if name=="segoeuili" else "segoeui","arial"):
+                  try: return ImageFont.truetype(candidate+".ttf",size)
+                  except OSError: pass
+              return ImageFont.load_default(size=size)
           im=metal_texture(328,628)
           logo.thumbnail((292,180),Image.Resampling.LANCZOS)
           x=(328-logo.width)//2
