@@ -1,6 +1,6 @@
 """Account gate and profile menu for the Windows desktop application."""
 import tkinter as tk
-from tkinter import messagebox, simpledialog
+from tkinter import messagebox, simpledialog, ttk
 import threading
 import queue
 import accounts
@@ -19,6 +19,7 @@ class AccountGate:
         self.online = False
         self.cached = None
         self.button = None
+        self.is_founder = False
 
     def run(self, parent, operation):
         # Keep Tk responsive while the network request runs.
@@ -43,6 +44,7 @@ class AccountGate:
         return value
 
     def accept(self, session, profile):
+        self.is_founder = bool(self.run(self.root, lambda: accounts.alpha_status(session['access_token'])).get('is_founder'))
         self.storage.save(session, profile, True)
         self.session, self.profile, self.online = session, profile, True
         self.cached = self.storage.load()
@@ -466,3 +468,133 @@ class AccountGate:
                 self.run(self.root, lambda: accounts.presence(self.session["access_token"], False))
             except Exception:
                 pass
+
+    def founder_dashboard(self, parent):
+        def rpc(name, data=None):
+            token = self.access()
+            return self.run(self.root, lambda: accounts.social_rpc(token, name, data))
+        try:
+            if not rpc("alpha_get_status").get("is_founder"):
+                raise ValueError("Founder access required.")
+        except Exception as exc:
+            tk.Label(parent, text=str(exc), bg=BG, fg=FG).pack(anchor="w")
+            return
+        toolbar = tk.Frame(parent, bg=BG)
+        toolbar.pack(fill="x", pady=8)
+        summary = tk.Label(toolbar, bg=BG, fg=FG, font=("Segoe UI", 13, "bold"))
+        summary.pack(side="left")
+        tabs = ttk.Notebook(parent)
+        tabs.pack(fill="both", expand=True)
+        def panel(title, columns):
+            frame = tk.Frame(tabs, bg=BG)
+            tabs.add(frame, text=title)
+            query = tk.StringVar(master=frame)
+            tk.Entry(frame, textvariable=query, bg="#242424", fg=FG, insertbackground=FG).pack(fill="x", padx=8, pady=8, ipady=5)
+            bar = tk.Frame(frame, bg=BG)
+            bar.pack(fill="x", padx=8)
+            area = tk.Frame(frame)
+            area.pack(fill="both", expand=True, padx=8, pady=8)
+            tree = ttk.Treeview(area, columns=columns, show="headings", selectmode="browse")
+            for col in columns:
+                tree.heading(col, text=col.replace("_", " ").title())
+                tree.column(col, width=135, stretch=True)
+            scroll = ttk.Scrollbar(area, orient="vertical", command=tree.yview)
+            tree.configure(yscrollcommand=scroll.set)
+            scroll.pack(side="right", fill="y")
+            tree.pack(side="left", fill="both", expand=True)
+            rows = {}
+            def render(*args):
+                tree.delete(*tree.get_children())
+                q = query.get().strip().lower()
+                for uid, row in rows.items():
+                    if q and q not in " ".join(str(v or "") for v in row.values()).lower():
+                        continue
+                    tree.insert("", "end", iid=uid, values=[str(row.get(c) or "") for c in columns])
+            query.trace_add("write", render)
+            def selected():
+                sel = tree.selection()
+                if not sel:
+                    raise ValueError("Select a row first.")
+                return rows[sel[0]]
+            def load(data):
+                rows.clear()
+                rows.update({str(r["id"]): r for r in data})
+                render()
+            def detail(event=None):
+                try:
+                    row = selected()
+                    win = tk.Toplevel(self.root)
+                    win.title(title + " details")
+                    win.geometry("620x420")
+                    t = tk.Text(win, wrap="word", bg=BG, fg=FG, padx=16, pady=16)
+                    t.pack(fill="both", expand=True)
+                    t.insert("1.0", "\n".join(k.replace("_"," ").title()+": "+str(v or "") for k,v in row.items()))
+                    t.configure(state="disabled")
+                except Exception as exc:
+                    messagebox.showerror("Founder Dashboard", str(exc), parent=self.root)
+            tree.bind("<Double-1>", detail)
+            return bar, selected, load, detail
+        users, user, load_users, user_detail = panel("Accounts", ("username","email","role","status","created_at","last_sign_in_at"))
+        invites, invite, load_invites, invite_detail = panel("Invitations", ("invited_name","invited_email","status","expires_at"))
+        feedback, report, load_feedback, report_detail = panel("Feedback", ("username","message","status","app_version","created_at"))
+        def refresh():
+            data = rpc("alpha_list_users") or []
+            summary.configure(text="Registered: %s    Active: %s    Pending: %s    Revoked: %s" % (len(data), sum(r.get("status")=="active" for r in data), sum(r.get("status")=="pending" for r in data), sum(r.get("status")=="revoked" for r in data)))
+            load_users(data)
+            load_invites(rpc("alpha_list_invites") or [])
+            load_feedback(rpc("alpha_list_feedback") or [])
+        def action(fn):
+            try:
+                fn()
+            except Exception as exc:
+                messagebox.showerror("Founder Dashboard", str(exc), parent=self.root)
+        def button(bar, label, fn):
+            tk.Button(bar, text=label, command=lambda: action(fn), bg=BLUE, fg="white", relief="flat", padx=10, pady=6).pack(side="left", padx=3)
+        def set_access(allow):
+            row = user()
+            if messagebox.askyesno("Confirm access change", ("Restore" if allow else "Revoke")+" access for "+str(row.get("email"))+"?", parent=self.root):
+                rpc("alpha_set_user_access", {"p_user_id":row["id"],"p_allow":allow})
+                refresh()
+        def show_key(key, email):
+            win = tk.Toplevel(self.root)
+            win.title("Closed Alpha invitation")
+            win.geometry("620x240")
+            text = "You are invited to SafeTube Closed Alpha. Register using "+email+" and this invitation key: "+key
+            t = tk.Text(win, height=5, wrap="word", bg=BG, fg=FG)
+            t.pack(fill="both", expand=True, padx=12, pady=12)
+            t.insert("1.0", text)
+            t.configure(state="disabled")
+            def copy():
+                self.root.clipboard_clear()
+                self.root.clipboard_append(text)
+            button(win, "Copy invitation", copy)
+        def generate():
+            email = simpledialog.askstring("Generate invitation", "Verified email address:", parent=self.root)
+            if not email:
+                return
+            name = simpledialog.askstring("Generate invitation", "Name (optional):", parent=self.root)
+            key = rpc("alpha_generate_key", {"p_email":email,"p_name":name})
+            show_key(key,email)
+            refresh()
+        def revoke(replace=False):
+            row = invite()
+            if not messagebox.askyesno("Confirm invitation change", "Replace this key?" if replace else "Revoke this key?", parent=self.root):
+                return
+            result = rpc("alpha_replace_invite" if replace else "alpha_revoke_invite", {"p_invite_id":row["id"]})
+            if replace:
+                show_key(result,row["invited_email"])
+            refresh()
+        def feedback_status(status):
+            rpc("alpha_set_feedback_status", {"p_feedback_id":report()["id"],"p_status":status})
+            refresh()
+        button(toolbar,"Refresh",refresh)
+        button(users,"View details",user_detail)
+        button(users,"Revoke access",lambda:set_access(False))
+        button(users,"Restore access",lambda:set_access(True))
+        button(invites,"Generate key",generate)
+        button(invites,"Revoke key",revoke)
+        button(invites,"Replace key",lambda:revoke(True))
+        button(feedback,"Read",report_detail)
+        for status in ("unread","under_review","resolved"):
+            button(feedback,status.replace("_"," ").title(),lambda s=status:feedback_status(s))
+        action(refresh)
