@@ -14,6 +14,9 @@ def evergreen_texture(w,h,bg='#071a10'):
 def christmas_logo(im):
  # Extract the warm metallic artwork from the original dark green backdrop.
  im=im.convert('RGBA')
+ # Preserve supplied transparent artwork, including silver and green details.
+ if im.getchannel('A').getextrema()[0]<255:
+  return im
  pixels=[]
  for r,g,b,a in im.getdata():
   strength=max(r-g*.92,r-b*.95)
