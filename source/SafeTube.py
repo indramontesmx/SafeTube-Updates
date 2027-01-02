@@ -1125,9 +1125,9 @@ class App:
   b.bind('<Enter>',enter,add='+'); b.bind('<Leave>',hide,add='+'); b.bind('<ButtonPress-1>',hide,add='+'); b.bind('<Destroy>',hide,add='+')
   return b
  def sidebar_font(self):
-  family=self.d['settings'].get('sidebar_font','Segoe UI')
+  family=self.d['settings'].get('sidebar_font','Segoe UI Light')
   if family not in tkfont.families(self.root): family='Segoe UI'
-  return (family,11 if self.compact_display else 12,'bold')
+  return (family,11 if self.compact_display else 12,'italic' if family=='Segoe UI Light' else 'bold')
  def apply_sidebar_font(self):
   font=self.sidebar_font()
   for button in self.nav_buttons.values():button.configure(font=font)
@@ -4315,14 +4315,14 @@ class App:
   clock_format=tk.StringVar(value=st.get('clock_format','24-hour'))
   ttk.Combobox(panel,textvariable=clock_format,values=['24-hour','12-hour (AM/PM)'],state='readonly',width=24).pack(anchor='w')
   self.label(panel,'Sidebar font',12).pack(anchor='w',pady=(10,0))
-  families=sorted(set(tkfont.families(self.root))|{'Segoe UI'},key=str.casefold)
+  families=sorted(set(tkfont.families(self.root))|{'Segoe UI','Segoe UI Light'},key=str.casefold)
   sidebar_family=tk.StringVar(value=self.sidebar_font()[0])
   ttk.Combobox(panel,textvariable=sidebar_family,values=families,state='readonly',width=40).pack(anchor='w')
   preview=self.label(panel,'Home   Discover   Library   Favourites',12)
   preview.pack(anchor='w',pady=5)
-  def preview_font(*args):preview.configure(font=(sidebar_family.get(),12,'bold'))
+  def preview_font(*args):preview.configure(font=(sidebar_family.get(),12,'italic' if sidebar_family.get()=='Segoe UI Light' else 'bold'))
   sidebar_family.trace_add('write',preview_font); preview_font()
-  self.btn(panel,'Reset sidebar font',lambda:sidebar_family.set('Segoe UI')).pack(anchor='w')
+  self.btn(panel,'Reset to default font',lambda:sidebar_family.set('Segoe UI Light')).pack(anchor='w')
   self.label(panel,'Install TTF or OTF fonts in Windows, then restart SafeTube to refresh the list.',10,fg=MUTED,wraplength=600,justify='left').pack(anchor='w')
   self.label(panel,'YouTube Data API key (required for external search)',12).pack(anchor='w',pady=(10,0))
   api_key=tk.StringVar(value=read_api_key()); ttk.Entry(panel,textvariable=api_key,width=55,show='*').pack(anchor='w')
