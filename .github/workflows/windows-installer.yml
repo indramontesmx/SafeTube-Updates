@@ -65,7 +65,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m py_compile source/SafeTube.py source/music.py source/intro.py source/accounts.py source/account_storage.py source/account_ui.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python installer/prepare_windows.py 0.8.6
+          python installer/prepare_windows.py 0.8.7
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Copy-Item installer/SafeTube.ico source/SafeTube.ico
           python -m py_compile source/SafeTube.py
@@ -85,11 +85,11 @@ jobs:
         run: |
           choco install innosetup --yes --no-progress
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DBuildVersion=0.8.6 installer/SafeTube.iss
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DBuildVersion=0.8.7 installer/SafeTube.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         with:
-          name: SafeTube-Windows-x64-0.8.6
+          name: SafeTube-Windows-x64-0.8.7
           path: installer/output/*.exe
           if-no-files-found: error
       - name: Publish development preview
@@ -97,5 +97,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create windows-v0.8.6 installer/output/SafeTube-Setup-0.8.6-x64.exe --target "${{ github.sha }}" --title "SafeTube 0.8.6 Closed Alpha development preview" --notes "Manual test installer. Refined installer logo spacing and motto placement. Not a final release; no automatic update manifest." --prerelease --latest=false
+          gh release create windows-v0.8.7 installer/output/SafeTube-Setup-0.8.7-x64.exe --target "${{ github.sha }}" --title "SafeTube 0.8.7 Closed Alpha development preview" --notes "Manual test installer. Refined installer logo spacing and motto placement. Not a final release; no automatic update manifest." --prerelease --latest=false
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
