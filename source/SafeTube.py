@@ -769,7 +769,7 @@ class App:
   self.nav_list=TextureFrame(self.nav_canvas,bg=PANEL); self.nav_window=self.nav_canvas.create_window(0,0,window=self.nav_list,anchor='nw')
   self.nav_list.bind('<Configure>',lambda e:self.nav_canvas.configure(scrollregion=self.nav_canvas.bbox('all')),add='+')
   self.nav_canvas.bind('<Configure>',lambda e:self.nav_canvas.itemconfigure(self.nav_window,width=e.width),add='+')
-  for name in ['Home','Discover','Library','Blacklist','Mehlist','Favourites','Creators','Friends','Top rated','Unrated','Watch later','Rented videos','Recently added','Recently opened','Playlists','Quotes','Personal notes','Skins','Updates']:
+  for name in ['Home','Discover','Library','Blacklist','Mehlist','Favourites','Creators','Friends','Top rated','Unrated','Watch later','Rented videos','Recently added','Recently opened','Playlists','Quotes','Personal notes','Skins','Updates']+(['Founder Dashboard'] if self.account.is_founder else []):
    button=self.btn(self.nav_list,name,lambda n=name:self.show(n)); button.configure(font=self.sidebar_font(),anchor='w',compound='left',width=208,padx=12,pady=3 if self.compact_display else 7); button.pack(fill='x',padx=6,pady=2); self.nav_buttons[name]=button
   self.nav_edit=False; self.nav_drag=None
   self.nav_toggle=self.icon_btn(self.nav,'Reorder tabs',self.toggle_nav_edit,'Reorder sidebar tabs'); self.nav_toggle.pack(side='bottom',anchor='w',padx=6,pady=5)
@@ -1681,6 +1681,7 @@ class App:
     self.label(heading,'Library search',10,fg=MUTED).pack(side='right',padx=6)
   else: self.label(self.main,name,22).pack(anchor='w')
   if name=='Friends': self.friends_page(); return
+  if name=='Founder Dashboard': self.account.founder_dashboard(self.main); return
   if name=='My Profile': self.profile_page(); return
   if name=='Updates': self.updates_page(); return
   if name=='Creators': self.creators_page(); return
