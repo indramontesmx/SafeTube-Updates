@@ -28,7 +28,7 @@ jobs:
           python installer/build_icon.py
           python -m py_compile source/SafeTube.py source/music.py source/intro.py source/accounts.py source/account_storage.py source/account_ui.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python installer/prepare_windows.py 0.8.3
+          python installer/prepare_windows.py 0.8.4
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Copy-Item installer/SafeTube.ico source/SafeTube.ico
           python -m py_compile source/SafeTube.py
@@ -48,11 +48,11 @@ jobs:
         run: |
           choco install innosetup --yes --no-progress
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DBuildVersion=0.8.3 installer/SafeTube.iss
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DBuildVersion=0.8.4 installer/SafeTube.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         with:
-          name: SafeTube-Windows-x64-0.8.3
+          name: SafeTube-Windows-x64-0.8.4
           path: installer/output/*.exe
           if-no-files-found: error
       - name: Publish development preview
@@ -60,5 +60,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create windows-v0.8.3 installer/output/SafeTube-Setup-0.8.3-x64.exe --target "${{ github.sha }}" --title "SafeTube 0.8.3 Closed Alpha development preview" --notes "Manual test installer. Dark mode founder dashboard. Not a final release; no automatic update manifest." --prerelease --latest=false
+          gh release create windows-v0.8.4 installer/output/SafeTube-Setup-0.8.4-x64.exe --target "${{ github.sha }}" --title "SafeTube 0.8.4 Closed Alpha development preview" --notes "Manual test installer. Dark mode founder dashboard and refined Closed Alpha typography. Not a final release; no automatic update manifest." --prerelease --latest=false
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
