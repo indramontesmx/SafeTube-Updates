@@ -4,6 +4,7 @@ import urllib.request
 import urllib.error
 import urllib.parse
 import re
+import hashlib
 
 URL = "https://gdecbgedgwddkpcewjiw.supabase.co"
 KEY = "sb_publishable_9WPty2hXvPPnmcZa3C5ubQ_9Onrkvqj"
@@ -51,10 +52,10 @@ def available(username, discriminator):
     return request("/rest/v1/rpc/check_id_available",
                    {"p_username": username, "p_discriminator": discriminator}) is True
 
-def signup(email, password):
+def signup(email, password, invitation):
     if len(password) < 15:
         raise ValueError("Password must contain at least 15 characters.")
-    return request("/auth/v1/signup", {"email": email.strip(), "password": password})
+    return request("/auth/v1/signup", {"email": email.strip(), "password": password, "data": {"alpha_invite_proof": hashlib.sha256(normalize_invitation(invitation).encode("utf-8")).hexdigest()}})
 
 def login(email, password):
     return request("/auth/v1/token?grant_type=password",
@@ -216,3 +217,16 @@ def banner_remove(token, uid):
     except AccountError as exc:
         if exc.status != 404:
             raise AccountError("Banner removal failed (HTTP %s): %s" % (exc.status, exc), exc.status) from None
+
+
+def normalize_invitation(key):
+    key = key.strip().upper()
+    if not re.fullmatch(r"STCA-[0-9A-F]{32}", key):
+        raise ValueError("Enter your complete Closed Alpha invitation key.")
+    return key
+
+def alpha_status(token):
+    return social_rpc(token, "alpha_get_status")
+
+def alpha_redeem(token, key):
+    return social_rpc(token, "alpha_redeem_key", {"p_key": normalize_invitation(key)})
