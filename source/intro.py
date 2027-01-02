@@ -79,8 +79,8 @@ class Intro:
   import tkinter.font as tkfont
   stage_size=max(10,round((bounds[2]-bounds[0] if bounds else fw*.6)*.045))
   stage_font=tkfont.Font(root=self.w,family='Segoe UI',size=stage_size,weight='bold')
-  self.closed_item=self.c.create_text(self.width/2-fw/2+bx-stage_font.measure('ALPHA')-4,self.height/2-fh/2+by+8,text='Closed',anchor='ne',font=('Segoe UI Light',stage_size,'italic'),fill='#168bea',state='hidden')
-  self.alpha_item=self.c.create_text(self.width/2-fw/2+bx,self.height/2-fh/2+by+8,text='ALPHA',anchor='ne',font=('Segoe UI',max(10,round((bounds[2]-bounds[0] if bounds else fw*.6)*.045)),'bold'),fill='#168bea',state='hidden')
+  self.closed_item=self.c.create_text(self.width/2-fw/2+bx-stage_font.measure('ALPHA')-4,self.height/2-fh/2+by-4,text='Closed',anchor='ne',font=('Segoe UI Light',stage_size,'italic'),fill='#168bea',state='hidden')
+  self.alpha_item=self.c.create_text(self.width/2-fw/2+bx,self.height/2-fh/2+by-4,text='ALPHA',anchor='ne',font=('Segoe UI',max(10,round((bounds[2]-bounds[0] if bounds else fw*.6)*.045)),'bold'),fill='#168bea',state='hidden')
   self.mark=self.c.create_image(self.width/2,self.height/2,state='hidden')
   self.text=self.c.create_text(self.width/2,self.height/2,text='Your library. Your attention. Your choice.',font=('Segoe UI',max(15,min(32,self.width//48))),fill=self.bg,width=int(self.width*.9),justify='center')
   self.skip=self.c.create_text(self.width/2,self.height*.96,text='Click or press Enter / Space to skip',font=('Segoe UI',10),fill='#586b55' if self.bliss else '#777b88',state='hidden')
